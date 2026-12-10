@@ -47,7 +47,7 @@ const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 const defaultSettings: AppSettings = {
   refreshIntervalMs: 10_000,
-  menuBarDisplayMode: "icons",
+  menuBarDisplayMode: "iconsWithPercent",
   theme: "system",
   language: "ko",
   meterColorBands: defaultMeterColorBands,
@@ -146,7 +146,10 @@ function normalizeSettings(value: unknown): AppSettings {
 
   return {
     refreshIntervalMs,
-    menuBarDisplayMode: raw.menuBarDisplayMode === "iconsWithPercent" ? "iconsWithPercent" : "icons",
+    // 기존 사용자가 저장해 둔 선택은 그대로 두고, 값이 없거나 깨졌을 때만 기본값(아이콘+%)을 쓴다.
+    menuBarDisplayMode: raw.menuBarDisplayMode === "icons" || raw.menuBarDisplayMode === "iconsWithPercent"
+      ? raw.menuBarDisplayMode
+      : defaultSettings.menuBarDisplayMode,
     theme: normalizeTheme(raw.theme),
     language: normalizeLanguage(raw.language),
     meterColorBands: normalizeMeterColorBands(raw.meterColorBands),

@@ -98,6 +98,21 @@ describe("알림 설정 정규화", () => {
     });
   });
 
+  it("트레이 표시 방식은 기본이 아이콘+%이고, 저장된 아이콘 전용 선택은 유지한다", () => {
+    writeFileSync(join(testDirectory, "ai-usage-widget.json"), JSON.stringify({ settings: {} }));
+    expect(getSettings().menuBarDisplayMode).toBe("iconsWithPercent");
+
+    writeFileSync(join(testDirectory, "ai-usage-widget.json"), JSON.stringify({
+      settings: { menuBarDisplayMode: "unknown" }
+    }));
+    expect(getSettings().menuBarDisplayMode).toBe("iconsWithPercent");
+
+    writeFileSync(join(testDirectory, "ai-usage-widget.json"), JSON.stringify({
+      settings: { menuBarDisplayMode: "icons" }
+    }));
+    expect(getSettings().menuBarDisplayMode).toBe("icons");
+  });
+
   it("잘못된 provider 표시 값은 기본 boolean으로 복구한다", () => {
     writeFileSync(join(testDirectory, "ai-usage-widget.json"), JSON.stringify({
       settings: {
