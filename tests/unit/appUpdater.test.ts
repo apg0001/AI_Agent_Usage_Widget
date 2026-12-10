@@ -1,3 +1,4 @@
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const updaterMock = vi.hoisted(() => {
@@ -204,7 +205,7 @@ describe("앱 업데이트 오류 경계", () => {
       "/tmp/update.zip",
       "/Applications/GigaCharge.app",
       "com.apg0001.aiusagewidget",
-      "/tmp/gigacharge-test-user-data/update-install-result.json",
+      path.join("/tmp/gigacharge-test-user-data", "update-install-result.json"),
       "1",
       "0.9.0"
     ]);
@@ -272,7 +273,7 @@ describe("앱 업데이트 오류 경계", () => {
       "/tmp/quota-bar_0.9.0_amd64.deb",
       "deb",
       "/opt/GigaCharge/quota-bar",
-      "/tmp/gigacharge-test-user-data/update-install-result.json",
+      path.join("/tmp/gigacharge-test-user-data", "update-install-result.json"),
       "1",
       "0.9.0",
       "300"
