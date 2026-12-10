@@ -48,6 +48,7 @@ import {
 import { buildStaticTrayIconSvg, buildUsageTrayIconSvg, TRAY_ICON_RENDER_SIZE } from "./trayIcon.js";
 import { destroyTrayIconRenderer, renderSvgToNativeImage } from "./trayIconRenderer.js";
 import { createFallbackTrayIcon } from "./trayIconFallback.js";
+import { buildUsageTrayIconPng } from "./trayIconRaster.js";
 import { getTrayTitle } from "./trayTitle.js";
 import { UsageHistoryStore } from "./usageHistoryStore.js";
 import { configurePlanCache } from "./planCacheStore.js";
@@ -181,6 +182,10 @@ async function createStaticTrayIcon() {
     // 아이콘 비트맵(숨겨진 창을 캡처하는 방식)은 투명 배경이 온전히 보존되지 않아
     // 메뉴바에 불필요한 흰 여백 블록으로 보이는 문제가 있어 아이콘 자체를 비워둔다.
     return nativeImage.createEmpty();
+  }
+  if (platformAdapter.id === "linux") {
+    // 리눅스는 오프스크린 렌더링 결과를 믿을 수 없어(흰 사각형) 구워둔 PNG를 바로 쓴다.
+    return createFallbackTrayIcon();
   }
   try {
     const image = await renderSvgToNativeImage(buildStaticTrayIconSvg(), 32);
@@ -407,6 +412,12 @@ async function updateTray(snapshot: UsageSnapshot, generation: number) {
       return;
     }
     tray?.setTitle(getTrayTitle(snapshot));
+  } else if (platformAdapter.id === "linux") {
+    // 리눅스는 렌더러 창을 거치지 않고 메인 프로세스에서 직접 그린다(trayIconRaster.ts 참고).
+    if (!usageRefreshQueue.isCurrent(generation)) {
+      return;
+    }
+    tray?.setImage(nativeImage.createFromBuffer(buildUsageTrayIconPng(snapshot)));
   } else {
     // macOS 전용인 Tray.setTitle 대신 아이콘 비트맵에 사용량 텍스트를 직접 그린다.
     const image = await renderSvgToNativeImage(buildUsageTrayIconSvg(snapshot), TRAY_ICON_RENDER_SIZE);

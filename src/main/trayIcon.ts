@@ -22,9 +22,9 @@ const STATUS_TEXT_COLOR: Record<ProviderUsage["status"], string> = {
   error: "#ffffff"
 };
 
-type TraySegment = { text: string; background: string; textColor: string };
+export type TraySegment = { text: string; background: string; textColor: string };
 
-function buildTraySegments(snapshot: UsageSnapshot): TraySegment[] {
+export function buildTraySegments(snapshot: UsageSnapshot): TraySegment[] {
   const visibleProviders = PROVIDERS.filter((provider) => snapshot.settings.providers[provider.id].visible);
 
   if (!visibleProviders.length) {
