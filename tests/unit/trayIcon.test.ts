@@ -9,7 +9,7 @@ const snapshot: UsageSnapshot = {
     providers: {
       codex: { visible: true },
       claude: { visible: true },
-      gemini: { visible: false }
+      antigravity: { visible: false }
     }
   },
   usage: [
@@ -70,7 +70,7 @@ describe("buildUsageTrayIconSvg", () => {
         providers: {
           codex: { visible: false },
           claude: { visible: false },
-          gemini: { visible: false }
+          antigravity: { visible: false }
         }
       }
     });

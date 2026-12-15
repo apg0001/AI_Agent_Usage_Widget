@@ -34,7 +34,7 @@ type HistoryFile = {
 type Clock = () => number;
 
 function isProviderId(value: unknown): value is ProviderId {
-  return value === "codex" || value === "claude" || value === "gemini";
+  return value === "codex" || value === "claude" || value === "antigravity";
 }
 
 function isQuality(value: unknown): value is UsageDataQuality {

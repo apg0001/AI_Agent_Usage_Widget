@@ -10,7 +10,7 @@ const claudeOnlySettings: AppSettings = {
   providers: {
     codex: { visible: false },
     claude: { visible: true },
-    gemini: { visible: false }
+    antigravity: { visible: false }
   }
 };
 

@@ -12,7 +12,7 @@ export type Translations = {
   sourceFallback: Record<"demo" | "local" | "api" | "token", string>;
   sourceMode: Record<"local" | "poll" | "cache" | "estimate", string>;
   historyRange: Record<"24h" | "7d" | "30d", string>;
-  loginHelp: Record<"codex" | "claude" | "gemini", string>;
+  loginHelp: Record<"codex" | "claude" | "antigravity", string>;
   format: {
     dateLocale: string;
     resetUntil: (remaining: string) => string;
@@ -54,7 +54,6 @@ export type Translations = {
     savedAccount: string;
     loginRequired: string;
     logout: string;
-    googleOAuth: string;
   };
   analysisHelp: {
     triggerAria: string;
@@ -201,11 +200,16 @@ export type Translations = {
     claudeSessionExpired: string;
     claudeRateLimited: (seconds: number) => string;
     claudeFetchFailed: (seconds: number) => string;
-    geminiOAuthSessionDetected: string;
-    antigravitySessionDetected: string;
-    geminiClientUnsupported: string;
-    geminiApiPending: string;
-    googleOAuthConnected: string;
+    antigravityLoginHint: string;
+    antigravityApiNoUsageInfo: string;
+    antigravityTokenExpired: string;
+    antigravitySessionExpired: string;
+    antigravityRateLimited: (seconds: number) => string;
+    antigravityFetchFailed: (seconds: number) => string;
+    antigravityApiError: (status: number) => string;
+    antigravityFetchFailedGeneric: string;
+    antigravityLoadingPlaceholder: string;
+    antigravityGroupWindowLabel: (groupLabel: string, period: "5h" | "weekly" | "other", fallbackLabel?: string) => string;
     lastGoodData: (label: string) => string;
     localSession: (label: string) => string;
     usageApi: (label: string) => string;
@@ -240,15 +244,9 @@ export type Translations = {
     usageProjectedBody: (windowLabel: string) => string;
   };
   oauth: {
-    loginCancelled: string;
-    callbackStateInvalid: string;
-    loginComplete: string;
-    googleTokenExchangeFailed: (status: number) => string;
-    geminiMissingConfig: string;
-    geminiLoginSuccess: string;
-    geminiLoginFailedGeneric: string;
     codexOAuthUnsupported: string;
     claudeOAuthUnsupported: string;
+    antigravityOAuthUnsupported: string;
   };
   updates: {
     eyebrow: string;
@@ -343,7 +341,7 @@ const ko: Translations = {
   loginHelp: {
     codex: "Codex CLI에서 로그인하거나 아래에 토큰을 입력하세요.",
     claude: "Claude Code를 열고 /login을 실행하세요.",
-    gemini: "Gemini CLI 로그인 또는 Google OAuth로 연결하세요."
+    antigravity: "Antigravity(agy) CLI 또는 Antigravity 앱에서 Google 계정으로 로그인하면 세션을 자동으로 감지합니다."
   },
   format: {
     dateLocale: "ko-KR",
@@ -391,8 +389,7 @@ const ko: Translations = {
     connectionEyebrow: "연결",
     savedAccount: "저장된 계정",
     loginRequired: "로그인이 필요합니다",
-    logout: "로그아웃",
-    googleOAuth: "Google OAuth로 연결"
+    logout: "로그아웃"
   },
   analysisHelp: {
     triggerAria: "사용량 분석 방식 보기",
@@ -557,11 +554,17 @@ const ko: Translations = {
     claudeSessionExpired: "Claude Code 로그인 세션이 만료되었습니다. Claude Code에서 다시 로그인하세요.",
     claudeRateLimited: (seconds) => `Claude Code 세션은 연결되어 있지만 사용량 조회가 제한되었습니다. ${seconds}초 후 다시 시도합니다.`,
     claudeFetchFailed: (seconds) => `Claude Code 세션은 연결되어 있지만 사용량을 불러오지 못했습니다. ${seconds}초 후 다시 시도합니다.`,
-    geminiOAuthSessionDetected: "Gemini OAuth 세션 감지",
-    antigravitySessionDetected: "Antigravity CLI 세션 감지",
-    geminiClientUnsupported: "Gemini CLI 지원 종료 — Antigravity로 이전 필요",
-    geminiApiPending: "Gemini 사용량 API 연결 대기",
-    googleOAuthConnected: "Google OAuth 로그인",
+    antigravityLoginHint: "Antigravity(agy) 또는 Antigravity 앱에서 Google 계정으로 먼저 로그인하세요.",
+    antigravityApiNoUsageInfo: "Antigravity 할당량 응답에 사용량 정보가 없습니다.",
+    antigravityTokenExpired: "Antigravity 토큰이 만료되었습니다. agy 또는 Antigravity 앱을 실행하면 자동으로 갱신됩니다.",
+    antigravitySessionExpired: "Antigravity 로그인 세션이 만료되었습니다. agy 또는 Antigravity 앱에서 다시 로그인하세요.",
+    antigravityRateLimited: (seconds) => `Antigravity 세션은 연결되어 있지만 할당량 조회가 제한되었습니다. ${seconds}초 후 다시 시도합니다.`,
+    antigravityFetchFailed: (seconds) => `Antigravity 세션은 연결되어 있지만 할당량을 불러오지 못했습니다. ${seconds}초 후 다시 시도합니다.`,
+    antigravityApiError: (status) => `Antigravity 할당량 API 오류: ${status}`,
+    antigravityFetchFailedGeneric: "Antigravity 사용량을 불러오지 못했습니다.",
+    antigravityLoadingPlaceholder: "Antigravity 사용량을 불러오는 중입니다.",
+    antigravityGroupWindowLabel: (groupLabel, period, fallbackLabel) =>
+      period === "5h" ? `${groupLabel} 5시간` : period === "weekly" ? `${groupLabel} 주간` : fallbackLabel ? `${groupLabel} ${fallbackLabel}` : groupLabel,
     lastGoodData: (label) => `${label} 마지막 정상 데이터`,
     localSession: (label) => `${label} 로컬 세션`,
     usageApi: (label) => `${label} 사용량 API`,
@@ -597,15 +600,9 @@ const ko: Translations = {
     usageProjectedBody: (windowLabel) => `${windowLabel} 한도가 초기화 전에 소진될 것으로 예상됩니다.`
   },
   oauth: {
-    loginCancelled: "로그인이 취소되었습니다. 이 창을 닫아도 됩니다.",
-    callbackStateInvalid: "OAuth callback 상태가 올바르지 않습니다.",
-    loginComplete: "GigaCharge 로그인 완료. 이 창을 닫아도 됩니다.",
-    googleTokenExchangeFailed: (status) => `Google OAuth 토큰 교환 실패: ${status}`,
-    geminiMissingConfig: "앱 OAuth 설정이 없습니다. 터미널에서 gemini를 실행해 브라우저 로그인을 완료하세요.",
-    geminiLoginSuccess: "Gemini OAuth 로그인이 완료되었습니다.",
-    geminiLoginFailedGeneric: "Gemini OAuth 로그인에 실패했습니다.",
     codexOAuthUnsupported: "Codex/OpenAI 개인 사용량 조회용 OAuth API는 아직 앱 설정에 연결되지 않았습니다.",
-    claudeOAuthUnsupported: "Claude 개인 사용량 조회용 공식 OAuth API 확인이 필요합니다."
+    claudeOAuthUnsupported: "Claude 개인 사용량 조회용 공식 OAuth API 확인이 필요합니다.",
+    antigravityOAuthUnsupported: "Antigravity는 agy CLI 또는 Antigravity 앱에서 로그인한 OS 키링 세션을 자동으로 사용합니다."
   },
   updates: {
     eyebrow: "UPDATES",
@@ -692,7 +689,7 @@ const en: Translations = {
   loginHelp: {
     codex: "Sign in from the Codex CLI, or enter a token below.",
     claude: "Open Claude Code and run /login.",
-    gemini: "Sign in with the Gemini CLI or connect with Google OAuth."
+    antigravity: "Sign in with your Google account in Antigravity (agy) CLI or the Antigravity app to connect automatically."
   },
   format: {
     dateLocale: "en-US",
@@ -740,8 +737,7 @@ const en: Translations = {
     connectionEyebrow: "Connection",
     savedAccount: "Saved account",
     loginRequired: "Sign-in required",
-    logout: "Log out",
-    googleOAuth: "Connect with Google OAuth"
+    logout: "Log out"
   },
   analysisHelp: {
     triggerAria: "View how usage is analyzed",
@@ -906,11 +902,17 @@ const en: Translations = {
     claudeSessionExpired: "The Claude Code sign-in session has expired. Sign in again from Claude Code.",
     claudeRateLimited: (seconds) => `The Claude Code session is connected, but usage lookups are rate-limited. Retrying in ${seconds}s.`,
     claudeFetchFailed: (seconds) => `The Claude Code session is connected, but usage couldn't be loaded. Retrying in ${seconds}s.`,
-    geminiOAuthSessionDetected: "Gemini OAuth session detected",
-    antigravitySessionDetected: "Antigravity CLI session detected",
-    geminiClientUnsupported: "Gemini CLI no longer supported — migrate to Antigravity",
-    geminiApiPending: "Waiting to connect to the Gemini usage API",
-    googleOAuthConnected: "Signed in with Google OAuth",
+    antigravityLoginHint: "Sign in with Google in Antigravity (agy) or the Antigravity app first.",
+    antigravityApiNoUsageInfo: "The Antigravity quota response has no usage data.",
+    antigravityTokenExpired: "The Antigravity token has expired. Run agy or the Antigravity app to refresh it.",
+    antigravitySessionExpired: "The Antigravity sign-in session has expired. Sign in again from agy or the Antigravity app.",
+    antigravityRateLimited: (seconds) => `The Antigravity session is connected, but quota lookups are rate-limited. Retrying in ${seconds}s.`,
+    antigravityFetchFailed: (seconds) => `The Antigravity session is connected, but quota couldn't be loaded. Retrying in ${seconds}s.`,
+    antigravityApiError: (status) => `Antigravity quota API error: ${status}`,
+    antigravityFetchFailedGeneric: "Couldn't load Antigravity usage.",
+    antigravityLoadingPlaceholder: "Loading Antigravity usage.",
+    antigravityGroupWindowLabel: (groupLabel, period, fallbackLabel) =>
+      period === "5h" ? `${groupLabel} 5h` : period === "weekly" ? `${groupLabel} weekly` : fallbackLabel ? `${groupLabel} ${fallbackLabel}` : groupLabel,
     lastGoodData: (label) => `${label} last good data`,
     localSession: (label) => `${label} local session`,
     usageApi: (label) => `${label} usage API`,
@@ -946,15 +948,9 @@ const en: Translations = {
     usageProjectedBody: (windowLabel) => `${windowLabel} is projected to run out before it resets.`
   },
   oauth: {
-    loginCancelled: "Sign-in was cancelled. You can close this window.",
-    callbackStateInvalid: "The OAuth callback state is invalid.",
-    loginComplete: "GigaCharge sign-in complete. You can close this window.",
-    googleTokenExchangeFailed: (status) => `Google OAuth token exchange failed: ${status}`,
-    geminiMissingConfig: "App OAuth isn't configured. Run gemini in a terminal to finish browser sign-in.",
-    geminiLoginSuccess: "Gemini OAuth sign-in complete.",
-    geminiLoginFailedGeneric: "Gemini OAuth sign-in failed.",
     codexOAuthUnsupported: "The OAuth API for personal Codex/OpenAI usage lookup isn't wired up in the app yet.",
-    claudeOAuthUnsupported: "The official OAuth API for personal Claude usage lookup still needs verification."
+    claudeOAuthUnsupported: "The official OAuth API for personal Claude usage lookup still needs verification.",
+    antigravityOAuthUnsupported: "Antigravity automatically uses the OS keyring session signed in via the agy CLI or Antigravity app."
   },
   updates: {
     eyebrow: "UPDATES",

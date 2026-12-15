@@ -11,16 +11,16 @@ const claudeOnlySettings: AppSettings = {
   providers: {
     codex: { visible: false },
     claude: { visible: true },
-    gemini: { visible: false }
+    antigravity: { visible: false }
   }
 };
 
-const geminiOnlySettings: AppSettings = {
+const antigravityOnlySettings: AppSettings = {
   ...claudeOnlySettings,
   providers: {
     codex: { visible: false },
     claude: { visible: false },
-    gemini: { visible: true }
+    antigravity: { visible: true }
   }
 };
 
@@ -29,7 +29,7 @@ const codexOnlySettings: AppSettings = {
   providers: {
     codex: { visible: true },
     claude: { visible: false },
-    gemini: { visible: false }
+    antigravity: { visible: false }
   }
 };
 
@@ -38,17 +38,38 @@ let previousLocalDetection: string | undefined;
 let previousClaudeConfigDirectory: string | undefined;
 let previousCodexHome: string | undefined;
 
-function writeGeminiCliCredentials(expiryDate: number) {
-  const geminiDirectory = path.join(fakeHome, ".gemini");
-  mkdirSync(geminiDirectory, { recursive: true });
-  writeFileSync(
-    path.join(geminiDirectory, "oauth_creds.json"),
-    JSON.stringify({ access_token: "gemini-access-token", expiry_date: expiryDate }),
-    "utf8"
+const ANTIGRAVITY_SUMMARY = {
+  groups: [
+    {
+      displayName: "Gemini Models",
+      buckets: [
+        {
+          bucketId: "gemini-weekly",
+          displayName: "Weekly Limit Remaining",
+          window: "weekly",
+          resetTime: "2026-08-15T08:00:00Z",
+          remainingFraction: 0.25
+        }
+      ]
+    },
+    {
+      displayName: "Claude and GPT models",
+      buckets: [
+        { bucketId: "3p-weekly", displayName: "Weekly Limit Remaining", window: "weekly", remainingFraction: 0.9 },
+        { bucketId: "3p-5h", displayName: "Five Hour Limit Remaining", window: "5h", remainingFraction: 0.6 }
+      ]
+    }
+  ]
+};
+
+function jsonResponse(body: unknown) {
+  return Promise.resolve(
+    new globalThis.Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } })
   );
 }
 
-async function loadUsageProviders(antigravityAccessToken: string | null = null) {
+
+async function loadUsageProviders(antigravityAccessToken: string | null = null, antigravityExpiresAtMs?: number) {
   vi.resetModules();
   vi.doMock("node:os", async (importOriginal) => {
     const original = await importOriginal<typeof import("node:os")>();
@@ -62,7 +83,7 @@ async function loadUsageProviders(antigravityAccessToken: string | null = null) 
         ...original.platformAdapter,
         readClaudeKeychainCredential: () => null,
         readAntigravityCredential: () =>
-          antigravityAccessToken ? { accessToken: antigravityAccessToken } : null
+          antigravityAccessToken ? { accessToken: antigravityAccessToken, expiresAtMs: antigravityExpiresAtMs } : null
       }
     };
   });
@@ -177,67 +198,100 @@ describe("제공자 플랜 표시", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("Gemini는 Code Assist 티어를 플랜으로 노출하고 캐시에 남긴다", async () => {
-    writeGeminiCliCredentials(Date.now() + 30 * 60_000);
+  it("Antigravity는 키링 토큰으로 모델 그룹별 할당량과 플랜을 읽는다", async () => {
+    mkdirSync(path.join(fakeHome, ".gemini", "antigravity-cli"), { recursive: true });
     const cacheDirectory = path.join(fakeHome, "userData");
-    const fetchMock = vi.fn().mockResolvedValue(
-      new globalThis.Response(JSON.stringify({ currentTier: { id: "standard-tier", name: "Standard" } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      })
-    );
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith(":loadCodeAssist")) {
+        return jsonResponse({
+          cloudaicompanionProject: "test-project",
+          currentTier: { id: "free-tier" },
+          paidTier: { id: "g1-plus-tier" }
+        });
+      }
+      if (url.endsWith(":retrieveUserQuotaSummary")) {
+        return jsonResponse(ANTIGRAVITY_SUMMARY);
+      }
+      throw new Error(`unexpected ${url}`);
+    });
     vi.stubGlobal("fetch", fetchMock);
-    const { fetchUsageSnapshot } = await loadUsageProviders();
+    const { fetchUsageSnapshot } = await loadUsageProviders("ya29.antigravity-token");
     const { configurePlanCache, readCachedPlanLabel } = await import("../../src/main/planCacheStore");
     configurePlanCache(cacheDirectory);
 
-    const [gemini] = await fetchUsageSnapshot(geminiOnlySettings);
+    const [antigravity] = await fetchUsageSnapshot(antigravityOnlySettings);
 
-    expect(gemini.planLabel).toBe("Standard");
-    expect(readCachedPlanLabel("gemini")).toBe("Standard");
-    expect(fetchMock.mock.calls[0][0]).toBe("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist");
+    expect(antigravity.connectionStatus).toBe("connected");
+    expect(antigravity.source).toBe("api");
+    expect(antigravity.planLabel).toBe("Plus");
+    expect(readCachedPlanLabel("antigravity")).toBe("Plus");
+    // 대표 수치는 가장 많이 쓴 구간(Gemini 주간 75%)
+    expect(antigravity.percent).toBe(75);
+    expect(antigravity.status).toBe("warning");
+    expect(antigravity.resetsAt).toBe("2026-08-15T08:00:00Z");
+    // 그룹마다 대표 구간 하나가 먼저 오고, 같은 그룹의 나머지 구간이 뒤에 붙는다
+    expect(antigravity.windows?.map((window) => [window.label, window.percent])).toEqual([
+      ["Gemini 주간", 75],
+      ["Claude·GPT 5시간", 40],
+      ["Claude·GPT 주간", 10]
+    ]);
+    const [, quotaRequest] = fetchMock.mock.calls[1];
+    expect(quotaRequest.headers.Authorization).toBe("Bearer ya29.antigravity-token");
+    expect(JSON.parse(quotaRequest.body)).toEqual({ project: "test-project" });
     configurePlanCache(null);
   });
 
-  it("Gemini 토큰이 만료됐으면 API를 호출하지 않고 캐시된 플랜을 쓴다", async () => {
-    writeGeminiCliCredentials(Date.now() - 60_000);
-    const cacheDirectory = path.join(fakeHome, "userData");
-    mkdirSync(cacheDirectory, { recursive: true });
-    writeFileSync(
-      path.join(cacheDirectory, "plan-cache.json"),
-      JSON.stringify({ gemini: { label: "Free", observedAt: new Date().toISOString() } }),
-      "utf8"
-    );
-    const fetchMock = vi.fn();
-    vi.stubGlobal("fetch", fetchMock);
-    const { fetchUsageSnapshot } = await loadUsageProviders();
-    const { configurePlanCache } = await import("../../src/main/planCacheStore");
-    configurePlanCache(cacheDirectory);
-
-    const [gemini] = await fetchUsageSnapshot(geminiOnlySettings);
-
-    expect(gemini.planLabel).toBe("Free");
-    expect(fetchMock).not.toHaveBeenCalled();
-    configurePlanCache(null);
-  });
-
-  it("Antigravity 설정만 있어도 Gemini 세션으로 보고 키링 토큰으로 티어를 읽는다", async () => {
-    mkdirSync(path.join(fakeHome, ".gemini", "antigravity-cli"), { recursive: true });
-    const fetchMock = vi.fn().mockResolvedValue(
-      new globalThis.Response(JSON.stringify({ currentTier: { id: "free-tier" } }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" }
-      })
-    );
-    vi.stubGlobal("fetch", fetchMock);
+  it("요약 API가 없으면 모델별 할당량을 그룹으로 묶고 탭 자동완성 모델은 뺀다", async () => {
+    mkdirSync(path.join(fakeHome, ".gemini", "antigravity"), { recursive: true });
+    vi.stubGlobal("fetch", vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith(":loadCodeAssist")) {
+        return jsonResponse({ cloudaicompanionProject: { id: "test-project" } });
+      }
+      if (url.endsWith(":retrieveUserQuotaSummary")) {
+        return Promise.resolve(new globalThis.Response("{}", { status: 404 }));
+      }
+      return jsonResponse({
+        buckets: [
+          { modelId: "gemini-3-flash", remainingFraction: 0.5, resetTime: "2026-08-15T08:00:00Z" },
+          { modelId: "gemini-3-pro", remainingFraction: 0.2, resetTime: "2026-08-15T08:00:00Z" },
+          { modelId: "claude-sonnet-4", remainingFraction: 1 },
+          { modelId: "tab_flash_lite_preview", remainingFraction: 0 }
+        ]
+      });
+    }));
     const { fetchUsageSnapshot } = await loadUsageProviders("ya29.antigravity-token");
 
-    const [gemini] = await fetchUsageSnapshot(geminiOnlySettings);
+    const [antigravity] = await fetchUsageSnapshot(antigravityOnlySettings);
 
-    expect(gemini.connectionStatus).toBe("connected");
-    expect(gemini.planLabel).toBe("Free");
-    expect(gemini.windows?.[0]?.message).toBe("Antigravity CLI 세션 감지");
-    expect(fetchMock.mock.calls[0][1]?.headers?.Authorization).toBe("Bearer ya29.antigravity-token");
+    expect(antigravity.windows?.map((window) => [window.id, window.percent])).toEqual([
+      ["gemini", 80],
+      ["3p", 0]
+    ]);
+    expect(antigravity.percent).toBe(80);
+  });
+
+  it("Antigravity 토큰이 만료됐으면 API를 호출하지 않고 갱신 안내를 보여 준다", async () => {
+    mkdirSync(path.join(fakeHome, ".gemini", "antigravity-cli"), { recursive: true });
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { fetchUsageSnapshot } = await loadUsageProviders("ya29.expired", Date.now() - 60_000);
+
+    const [antigravity] = await fetchUsageSnapshot(antigravityOnlySettings);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(antigravity.connectionStatus).toBe("connected");
+    expect(antigravity.message).toContain("토큰이 만료");
+  });
+
+  it("Antigravity가 401을 돌려주면 로그인 만료로 표시한다", async () => {
+    mkdirSync(path.join(fakeHome, ".gemini", "antigravity-cli"), { recursive: true });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new globalThis.Response("{}", { status: 401 })));
+    const { fetchUsageSnapshot } = await loadUsageProviders("ya29.revoked");
+
+    const [antigravity] = await fetchUsageSnapshot(antigravityOnlySettings);
+
+    expect(antigravity.status).toBe("signed-out");
+    expect(antigravity.connectionStatus).toBe("signed-out");
   });
 
   it("Antigravity 설정이 없으면 키링을 건드리지 않는다", async () => {
@@ -261,52 +315,9 @@ describe("제공자 플랜 표시", () => {
     vi.stubGlobal("fetch", vi.fn());
     const { fetchUsageSnapshot } = await import("../../src/main/usageProviders");
 
-    await fetchUsageSnapshot(geminiOnlySettings);
+    await fetchUsageSnapshot(antigravityOnlySettings);
 
     expect(keyringReader).not.toHaveBeenCalled();
-  });
-
-  it("Antigravity로 이미 옮겼으면 이전 안내를 띄우지 않는다", async () => {
-    writeGeminiCliCredentials(Date.now() + 30 * 60_000);
-    mkdirSync(path.join(fakeHome, ".gemini", "antigravity-cli"), { recursive: true });
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new globalThis.Response(
-          JSON.stringify({ ineligibleTiers: [{ reasonCode: "UNSUPPORTED_CLIENT", tierId: "free-tier" }] }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      )
-    );
-    const { fetchUsageSnapshot } = await loadUsageProviders("ya29.antigravity");
-
-    const [gemini] = await fetchUsageSnapshot(geminiOnlySettings);
-
-    expect(gemini.message).not.toBe("Gemini CLI 지원 종료 — Antigravity로 이전 필요");
-    expect(gemini.windows?.[0]?.message).toBe("Antigravity CLI 세션 감지");
-  });
-
-  it("Gemini CLI가 지원 종료 응답을 받으면 Antigravity 이전 안내를 표시한다", async () => {
-    writeGeminiCliCredentials(Date.now() + 30 * 60_000);
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new globalThis.Response(
-          JSON.stringify({
-            allowedTiers: [{ id: "standard-tier", name: "Gemini Code Assist" }],
-            ineligibleTiers: [{ reasonCode: "UNSUPPORTED_CLIENT", tierId: "free-tier" }]
-          }),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        )
-      )
-    );
-    const { fetchUsageSnapshot } = await loadUsageProviders();
-
-    const [gemini] = await fetchUsageSnapshot(geminiOnlySettings);
-
-    expect(gemini.planLabel).toBeUndefined();
-    expect(gemini.message).toBe("Gemini CLI 지원 종료 — Antigravity로 이전 필요");
-    expect(gemini.windows?.[0]?.message).toBe("Gemini CLI 지원 종료 — Antigravity로 이전 필요");
   });
 
   it("로그아웃 상태에서는 플랜을 표시하지 않는다", async () => {

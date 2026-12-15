@@ -464,14 +464,12 @@ function AuthActions({
   hasSavedAuth,
   busy,
   onTokenLogin,
-  onOAuthLogin,
   onLogout
 }: {
   usage: ProviderUsage;
   hasSavedAuth: boolean;
   busy: boolean;
   onTokenLogin: (payload: TokenLoginPayload) => Promise<void>;
-  onOAuthLogin: (provider: ProviderId) => Promise<void>;
   onLogout: (provider: ProviderId) => Promise<void>;
 }) {
   const { t } = useI18n();
@@ -500,12 +498,6 @@ function AuthActions({
       {!connected ? <p className="supporting-text">{t.loginHelp[usage.provider]}</p> : null}
       {!connected && usage.provider === "codex" ? (
         <TokenLoginForm provider={usage.provider} busy={busy} onTokenLogin={onTokenLogin} />
-      ) : null}
-      {!connected && usage.provider === "gemini" ? (
-        <button className="primary-button full-button" type="button" disabled={busy} onClick={() => onOAuthLogin(usage.provider)}>
-          <KeyRound size={14} aria-hidden="true" />
-          {t.auth.googleOAuth}
-        </button>
       ) : null}
     </section>
   );
@@ -955,7 +947,6 @@ function ProviderDetail({
   onHistoryRangeChange,
   onNotificationChange,
   onTokenLogin,
-  onOAuthLogin,
   onLogout,
   onOpenStatusPage
 }: {
@@ -971,7 +962,6 @@ function ProviderDetail({
   onHistoryRangeChange: (range: UsageHistoryRange) => void;
   onNotificationChange: (settings: ProviderNotificationSettings) => Promise<void>;
   onTokenLogin: (payload: TokenLoginPayload) => Promise<void>;
-  onOAuthLogin: (provider: ProviderId) => Promise<void>;
   onLogout: (provider: ProviderId) => Promise<void>;
   onOpenStatusPage: (provider: ProviderId) => void;
 }) {
@@ -1005,7 +995,6 @@ function ProviderDetail({
           hasSavedAuth={snapshot.settings.providers[usage.provider].hasSavedAuth}
           busy={busy}
           onTokenLogin={onTokenLogin}
-          onOAuthLogin={onOAuthLogin}
           onLogout={onLogout}
         />
 
@@ -1803,19 +1792,6 @@ export default function App() {
     }
   }
 
-  async function oauthLogin(provider: ProviderId) {
-    setBusy(true);
-    try {
-      const result = await window.aiUsage.oauthLogin(provider);
-      setSnapshot(result.snapshot);
-      setNotice(result.result.message);
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : t.notices.loginFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function logout(provider: ProviderId) {
     if (await runSnapshot(() => window.aiUsage.logout(provider))) {
       setNotice(t.notices.authRemoved);
@@ -1911,7 +1887,6 @@ export default function App() {
               onHistoryRangeChange={setHistoryRange}
               onNotificationChange={(settings) => setProviderNotifications(usage.provider, settings)}
               onTokenLogin={tokenLogin}
-              onOAuthLogin={oauthLogin}
               onLogout={logout}
               onOpenStatusPage={openStatusPage}
             />

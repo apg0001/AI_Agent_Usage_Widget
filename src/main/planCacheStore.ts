@@ -4,7 +4,7 @@ import { ProviderId } from "../shared/types.js";
 
 /**
  * Some providers only report the subscription plan through an API call that
- * needs a live credential. Gemini is the extreme case: nothing on disk names
+ * needs a live credential. Antigravity is the extreme case: nothing on disk names
  * the tier, and the CLI's access token expires about an hour after its last
  * run. A plan changes far less often than a token expires, so the last value
  * we saw is cached here and keeps the badge alive across restarts.

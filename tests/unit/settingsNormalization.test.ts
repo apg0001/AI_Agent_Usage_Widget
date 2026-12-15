@@ -42,7 +42,7 @@ describe("알림 설정 정규화", () => {
           projectedExhaustionEnabled: false
         },
         claude: { thresholds: [] },
-        gemini: { thresholds: [Number.POSITIVE_INFINITY] }
+        antigravity: { thresholds: [Number.POSITIVE_INFINITY] }
       }
     });
 
@@ -53,7 +53,7 @@ describe("알림 설정 정규화", () => {
       projectedExhaustionEnabled: false
     });
     expect(settings.providers.claude.thresholds).toEqual([]);
-    expect(settings.providers.gemini.thresholds).toEqual([75, 90, 100]);
+    expect(settings.providers.antigravity.thresholds).toEqual([75, 90, 100]);
   });
 
   it("잘못된 시간과 cooldown은 기본값을 쓰고 유효한 값은 범위 내로 보정한다", () => {
@@ -94,7 +94,38 @@ describe("알림 설정 정규화", () => {
     expect(migrated.providers).toEqual({
       codex: { visible: false },
       claude: { visible: true },
-      gemini: { visible: true }
+      antigravity: { visible: true }
+    });
+  });
+
+  it("이전 Gemini 표시·알림 설정은 Antigravity로 옮긴다", () => {
+    writeFileSync(join(testDirectory, "ai-usage-widget.json"), JSON.stringify({
+      settings: {
+        providers: {
+          codex: { visible: true },
+          claude: { visible: true },
+          gemini: { visible: false }
+        },
+        notifications: {
+          providers: {
+            gemini: { enabled: false, thresholds: [50], resetEnabled: false, projectedExhaustionEnabled: false }
+          }
+        }
+      }
+    }));
+
+    const migrated = getSettings();
+
+    expect(migrated.providers).toEqual({
+      codex: { visible: true },
+      claude: { visible: true },
+      antigravity: { visible: false }
+    });
+    expect(migrated.notifications.providers.antigravity).toEqual({
+      enabled: false,
+      thresholds: [50],
+      resetEnabled: false,
+      projectedExhaustionEnabled: false
     });
   });
 
@@ -119,7 +150,7 @@ describe("알림 설정 정규화", () => {
         providers: {
           codex: { visible: "false" },
           claude: { visible: null },
-          gemini: { visible: 0 }
+          antigravity: { visible: 0 }
         }
       }
     }));
@@ -128,7 +159,7 @@ describe("알림 설정 정규화", () => {
 
     expect(migrated.providers.codex.visible).toBe(true);
     expect(migrated.providers.claude.visible).toBe(true);
-    expect(migrated.providers.gemini.visible).toBe(true);
+    expect(migrated.providers.antigravity.visible).toBe(true);
   });
 
   it("renderer 공개 설정에는 인증 토큰을 포함하지 않는다", () => {

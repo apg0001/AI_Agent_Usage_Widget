@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import { parseAntigravityCredential } from "../../src/main/platform/antigravityCredential";
 
@@ -41,6 +42,19 @@ describe("Antigravity 키링 자격 증명 해석", () => {
   it("JSON이 아니면 공백 없는 값만 토큰으로 받는다", () => {
     expect(parseAntigravityCredential("ya29.bare-token")?.accessToken).toBe("ya29.bare-token");
     expect(parseAntigravityCredential("error: no credential found")).toBeNull();
+  });
+
+  it("refresh 토큰과 id_token의 계정 이메일을 함께 읽는다", () => {
+    const claims = Buffer.from(JSON.stringify({ email: "user@example.com" })).toString("base64url");
+    const credential = parseAntigravityCredential(
+      JSON.stringify({
+        token: { access_token: "ya29.nested", refresh_token: "1//refresh" },
+        id_token: `header.${claims}.signature`
+      })
+    );
+
+    expect(credential?.refreshToken).toBe("1//refresh");
+    expect(credential?.accountEmail).toBe("user@example.com");
   });
 
   it("빈 값과 토큰이 없는 객체는 거른다", () => {

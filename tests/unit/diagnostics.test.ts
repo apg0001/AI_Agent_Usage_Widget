@@ -18,7 +18,7 @@ function snapshotWithSecrets(): UsageSnapshot {
           }
         },
         claude: { visible: true },
-        gemini: { visible: false }
+        antigravity: { visible: false }
       }
     },
     usage: [

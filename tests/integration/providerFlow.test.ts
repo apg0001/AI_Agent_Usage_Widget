@@ -19,23 +19,6 @@ function tokenLogin(settings: AppSettings, provider: keyof AppSettings["provider
   };
 }
 
-function oauthLogin(settings: AppSettings, provider: keyof AppSettings["providers"], accessToken: string): AppSettings {
-  return {
-    ...settings,
-    providers: {
-      ...settings.providers,
-      [provider]: {
-        ...settings.providers[provider],
-        auth: {
-          type: "oauth",
-          accessToken,
-          accountLabel: "Google OAuth"
-        }
-      }
-    }
-  };
-}
-
 function logout(settings: AppSettings, provider: keyof AppSettings["providers"]): AppSettings {
   const nextProvider = { ...settings.providers[provider] };
   delete nextProvider.auth;
@@ -62,7 +45,7 @@ function setVisible(settings: AppSettings, provider: keyof AppSettings["provider
   };
 }
 
-// Gemini 플랜 조회는 Code Assist API를 호출하므로 테스트에서 실제 네트워크로 나가지 않게 막는다.
+// Antigravity 할당량 조회는 Code Assist API를 호출하므로 테스트에서 실제 네트워크로 나가지 않게 막는다.
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new globalThis.Response("{}", { status: 401 })));
 });
@@ -79,23 +62,22 @@ describe("제공자 설정 흐름", () => {
       providers: {
         codex: { visible: true },
         claude: { visible: true },
-        gemini: { visible: true }
+        antigravity: { visible: true }
       }
     };
 
     settings = tokenLogin(settings, "codex", "codex-token");
-    settings = oauthLogin(settings, "gemini", "gemini-oauth-token");
     settings = setVisible(settings, "claude", false);
 
     let usage = await fetchUsageSnapshot(settings);
-    expect(usage.map((item) => item.provider)).toEqual(["codex", "gemini"]);
-    expect(usage.every((item) => item.status !== "signed-out")).toBe(true);
+    expect(usage.map((item) => item.provider)).toEqual(["codex", "antigravity"]);
+    expect(usage.find((item) => item.provider === "codex")?.status).not.toBe("signed-out");
 
     settings = logout(settings, "codex");
     usage = await fetchUsageSnapshot(settings);
 
     expect(usage.find((item) => item.provider === "codex")?.status).toBe("signed-out");
-    expect(usage.find((item) => item.provider === "gemini")?.status).not.toBe("signed-out");
+    expect(usage.find((item) => item.provider === "antigravity")?.status).toBe("signed-out");
   });
 
   it("auth가 없으면 로그인 상태로 보지 않는다", async () => {
@@ -105,7 +87,7 @@ describe("제공자 설정 흐름", () => {
       providers: {
         codex: { visible: true },
         claude: { visible: true },
-        gemini: { visible: true }
+        antigravity: { visible: true }
       }
     };
 

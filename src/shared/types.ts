@@ -1,4 +1,4 @@
-export type ProviderId = "codex" | "claude" | "gemini";
+export type ProviderId = "codex" | "claude" | "antigravity";
 
 export type ThemeSetting = "light" | "dark" | "system";
 
@@ -212,5 +212,5 @@ export const DEFAULT_METER_COLOR_BANDS: MeterColorBand[] = [
 export const PROVIDERS: Array<{ id: ProviderId; label: string }> = [
   { id: "codex", label: "Codex" },
   { id: "claude", label: "Claude" },
-  { id: "gemini", label: "Gemini" }
+  { id: "antigravity", label: "Antigravity" }
 ];

@@ -43,7 +43,7 @@ const notifications: NotificationSettings = {
   providers: {
     codex: { enabled: true, thresholds: [80, 95], resetEnabled: true, projectedExhaustionEnabled: true },
     claude: { enabled: true, thresholds: [75, 90], resetEnabled: true, projectedExhaustionEnabled: false },
-    gemini: { enabled: false, thresholds: [90], resetEnabled: false, projectedExhaustionEnabled: false }
+    antigravity: { enabled: false, thresholds: [90], resetEnabled: false, projectedExhaustionEnabled: false }
   }
 };
 

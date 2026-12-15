@@ -39,11 +39,15 @@ const CODEX_MAIN_LIMIT_ID = "codex";
 const CLAUDE_MIN_REFRESH_MS = 60_000;
 const CLAUDE_MAX_BACKOFF_MS = 15 * 60_000;
 const CLAUDE_REQUEST_TIMEOUT_MS = 15_000;
-const GEMINI_REQUEST_TIMEOUT_MS = 15_000;
-const GEMINI_PLAN_REFRESH_MS = 6 * 60 * 60_000;
-const GEMINI_PLAN_RETRY_MS = 10 * 60_000;
-const GEMINI_TOKEN_SKEW_MS = 60_000;
+const ANTIGRAVITY_MIN_REFRESH_MS = 60_000;
+const ANTIGRAVITY_MAX_BACKOFF_MS = 15 * 60_000;
+const ANTIGRAVITY_REQUEST_TIMEOUT_MS = 15_000;
+const ANTIGRAVITY_PLAN_REFRESH_MS = 6 * 60 * 60_000;
+const ANTIGRAVITY_TOKEN_SKEW_MS = 60_000;
+const ANTIGRAVITY_USER_AGENT = "antigravity/1.2.7";
 const CODE_ASSIST_LOAD_URL = "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist";
+const CODE_ASSIST_QUOTA_SUMMARY_URL = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary";
+const CODE_ASSIST_QUOTA_URL = "https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota";
 
 class CodexUsageApiError extends Error {
   constructor(
@@ -209,8 +213,8 @@ export function formatPlanLabel(raw: unknown): string | undefined {
   const normalized = raw
     .trim()
     .toLowerCase()
-    .replace(/^(chatgpt|openai|claude|anthropic|gemini|google)[\s_-]+/, "")
-    .replace(/[\s_-]+(plan|tier|subscription)$/, "");
+    .replace(/^(chatgpt|openai|claude|anthropic|gemini|google|antigravity|g1)[\s_-]+/, "")
+    .replace(/[\s_-]+(plan|tier|subscription|quota)$/, "");
   const words = normalized.split(/[\s_-]+/).filter(Boolean);
   if (words.length === 0 || words.length > 3) {
     return undefined;
@@ -323,7 +327,11 @@ function seededUsage(provider: ProviderId, credential: string | undefined, langu
       unit: "requests" as const,
       percent: 0,
       status: "signed-out" as const,
-      message: provider === "claude" ? t.usage.claudeLoginHint : t.usage.signInRequired
+      message: provider === "claude"
+        ? t.usage.claudeLoginHint
+        : provider === "antigravity"
+          ? t.usage.antigravityLoginHint
+          : t.usage.signInRequired
     };
   }
 
@@ -331,7 +339,7 @@ function seededUsage(provider: ProviderId, credential: string | undefined, langu
     (sum, char) => sum + char.charCodeAt(0),
     0
   );
-  const limit = provider === "gemini" ? 1_500 : provider === "claude" ? 1_000 : 500;
+  const limit = provider === "antigravity" ? 1_500 : provider === "claude" ? 1_000 : 500;
   const used = Math.min(limit, Math.round(limit * (0.25 + (seed % 70) / 100)));
   const percent = Math.round((used / limit) * 100);
 
@@ -344,17 +352,7 @@ function seededUsage(provider: ProviderId, credential: string | undefined, langu
     source: "token" as const,
     connectionStatus: "connected" as const,
     dataUpdatedAt: new Date().toISOString(),
-    windows: provider === "gemini" ? [
-      createWindow({
-        id: "daily",
-        label: t.usage.today,
-        percent: Math.max(0, percent - 12),
-        resetsAt: nextLocalMidnight().toISOString(),
-        quality: "estimated",
-        windowDurationMinutes: 24 * 60,
-        message: t.usage.tokenEstimate
-      }, language)
-    ] : [
+    windows: [
       createWindow({
         id: "primary",
         label: t.usage.hourLimit(5),
@@ -374,12 +372,6 @@ function seededUsage(provider: ProviderId, credential: string | undefined, langu
       }, language)
     ]
   };
-}
-
-function nextLocalMidnight() {
-  const next = new Date();
-  next.setHours(24, 0, 0, 0);
-  return next;
 }
 
 function listFilesRecursive(directory: string): string[] {
@@ -619,18 +611,26 @@ function readClaudeAccountEmail(): string | undefined {
   }
 }
 
-function readGeminiAccountEmail(): string | undefined {
-  const credentialsPath = path.join(homedir(), ".gemini", "oauth_creds.json");
-  if (!existsSync(credentialsPath)) {
+function readAntigravityGoogleAccountEmail(): string | undefined {
+  const accountsPath = path.join(homedir(), ".gemini", "google_accounts.json");
+  if (!existsSync(accountsPath)) {
     return undefined;
   }
 
   try {
-    const credentials = JSON.parse(readFileSync(credentialsPath, "utf8")) as { id_token?: string };
-    return decodeJwtEmail(credentials.id_token);
+    const accounts = JSON.parse(readFileSync(accountsPath, "utf8")) as { active?: unknown };
+    return typeof accounts.active === "string" && accounts.active.includes("@") ? accounts.active.trim() : undefined;
   } catch {
     return undefined;
   }
+}
+
+function readAntigravityAccountEmail(): string | undefined {
+  if (!isAntigravityConfigured()) {
+    return readAntigravityGoogleAccountEmail();
+  }
+  const credential = platformAdapter.readAntigravityCredential();
+  return credential?.accountEmail ?? readAntigravityGoogleAccountEmail();
 }
 
 function readAccountEmail(provider: ProviderId): string | undefined {
@@ -643,8 +643,8 @@ function readAccountEmail(provider: ProviderId): string | undefined {
   if (provider === "claude") {
     return readClaudeAccountEmail();
   }
-  if (provider === "gemini") {
-    return readGeminiAccountEmail();
+  if (provider === "antigravity") {
+    return readAntigravityAccountEmail();
   }
   return undefined;
 }
@@ -1359,216 +1359,596 @@ async function fetchThrottledClaudeUsage(rawSession: ClaudeSession, language: La
   return request;
 }
 
-/**
- * Gemini stores no plan on disk, so the tier comes from the same Code Assist
- * call the Gemini CLI makes at startup. It is an undocumented internal
- * endpoint, and the CLI's access token goes stale about an hour after its last
- * run, so a miss is expected rather than exceptional: fall back to the cached
- * tier and try again later instead of surfacing an error.
- */
-type GeminiTierResult = { planLabel?: string; unsupportedClient?: boolean };
-
-let geminiPlanState: {
-  nextAttemptAt: number;
-  inFlight: Promise<GeminiTierResult> | null;
-  unsupportedClient: boolean;
-} = {
-  nextAttemptAt: 0,
-  inFlight: null,
-  unsupportedClient: false
-};
-
-function readUnexpiredGeminiCliToken(): string | undefined {
-  if (!isLocalProviderDetectionEnabled()) {
-    return undefined;
-  }
-
-  const credentialsPath = path.join(homedir(), ".gemini", "oauth_creds.json");
-  if (!existsSync(credentialsPath)) {
-    return undefined;
-  }
-
-  try {
-    const credentials = JSON.parse(readFileSync(credentialsPath, "utf8")) as {
-      access_token?: string;
-      expiry_date?: number;
-    };
-    if (typeof credentials.access_token !== "string" || !credentials.access_token) {
-      return undefined;
-    }
-    const expiresAt = typeof credentials.expiry_date === "number" ? credentials.expiry_date : undefined;
-    if (expiresAt !== undefined && expiresAt <= Date.now() + GEMINI_TOKEN_SKEW_MS) {
-      return undefined;
-    }
-    return credentials.access_token;
-  } catch {
-    return undefined;
+class AntigravityUsageApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs?: number,
+    language: Language = "ko"
+  ) {
+    super(getTranslations(language).usage.antigravityApiError(status));
+    this.name = "AntigravityUsageApiError";
   }
 }
 
-function antigravityConfigDirectory() {
+type AntigravitySession = {
+  accessToken: string;
+  resetTrackingId: string;
+  expiresAtMs?: number;
+  refreshToken?: string;
+  accountEmail?: string;
+};
+
+type AntigravityRequestState = {
+  resetTrackingId: string | null;
+  lastAccessToken: string | null;
+  nextAttemptAt: number;
+  failureCount: number;
+  lastError: Error | null;
+  inFlight: Promise<UsageResult> | null;
+  projectId?: string;
+  projectResolvedAt: number;
+  planLabel?: string;
+};
+
+function createAntigravityRequestState(resetTrackingId: string | null): AntigravityRequestState {
+  return {
+    resetTrackingId,
+    lastAccessToken: null,
+    nextAttemptAt: 0,
+    failureCount: 0,
+    lastError: null,
+    inFlight: null,
+    projectResolvedAt: 0
+  };
+}
+
+let antigravityRequestState = createAntigravityRequestState(null);
+
+function resetAntigravityRequestState(resetTrackingId: string | null, accessToken: string | null) {
+  if (antigravityRequestState.resetTrackingId !== resetTrackingId) {
+    const identityChanged = antigravityRequestState.resetTrackingId !== null;
+    antigravityRequestState = createAntigravityRequestState(resetTrackingId);
+    if (identityChanged) {
+      lastSuccessfulUsage.delete("antigravity");
+    }
+  }
+  if (accessToken && antigravityRequestState.lastAccessToken !== accessToken) {
+    // A freshly rotated keyring token should recover immediately instead of
+    // waiting out a backoff accumulated by an expired token.
+    antigravityRequestState.lastAccessToken = accessToken;
+    antigravityRequestState.nextAttemptAt = 0;
+    antigravityRequestState.failureCount = 0;
+    antigravityRequestState.lastError = null;
+  }
+  return antigravityRequestState;
+}
+
+function antigravityCliDirectory() {
   return path.join(homedir(), ".gemini", "antigravity-cli");
 }
 
-function isAntigravityConfigured() {
-  return isLocalProviderDetectionEnabled() && existsSync(antigravityConfigDirectory());
+function antigravityIdeDirectory() {
+  return path.join(homedir(), ".gemini", "antigravity");
 }
 
-function readAntigravityToken(): string | undefined {
+function isAntigravityConfigured() {
+  return (
+    isLocalProviderDetectionEnabled() &&
+    (existsSync(antigravityCliDirectory()) || existsSync(antigravityIdeDirectory()))
+  );
+}
+
+function readAntigravitySession(): AntigravitySession | null {
   if (!isAntigravityConfigured()) {
-    return undefined;
+    return null;
   }
   const credential = platformAdapter.readAntigravityCredential();
   if (!credential) {
-    return undefined;
+    return null;
   }
-  if (credential.expiresAtMs !== undefined && credential.expiresAtMs <= Date.now() + GEMINI_TOKEN_SKEW_MS) {
-    return undefined;
-  }
-  return credential.accessToken;
+  const accountEmail = credential.accountEmail ?? readAntigravityGoogleAccountEmail();
+  return {
+    accessToken: credential.accessToken,
+    expiresAtMs: credential.expiresAtMs,
+    refreshToken: credential.refreshToken,
+    accountEmail,
+    resetTrackingId: createResetTrackingId(accountEmail ?? credential.refreshToken ?? credential.accessToken)
+  };
 }
 
-function readUnexpiredGeminiSavedToken(auth: ProviderAuth | undefined): string | undefined {
-  if (auth?.type !== "oauth" || !auth.accessToken) {
-    return undefined;
+function isAntigravityTokenExpired(session: AntigravitySession) {
+  return (
+    session.expiresAtMs !== undefined &&
+    Number.isFinite(session.expiresAtMs) &&
+    session.expiresAtMs <= Date.now() + ANTIGRAVITY_TOKEN_SKEW_MS
+  );
+}
+
+type AntigravityQuotaBucket = {
+  bucketId?: string;
+  displayName?: string;
+  window?: string;
+  resetTime?: string;
+  remainingFraction?: number;
+  isExhausted?: boolean;
+};
+
+type AntigravityQuotaGroup = {
+  displayName?: string;
+  description?: string;
+  buckets?: AntigravityQuotaBucket[];
+};
+
+type AntigravityQuotaSummaryResponse = {
+  groups?: AntigravityQuotaGroup[];
+};
+
+type AntigravityDirectBucket = {
+  modelId?: string;
+  resetTime?: string;
+  remainingFraction?: number;
+};
+
+type AntigravityDirectQuotaResponse = {
+  buckets?: AntigravityDirectBucket[];
+};
+
+function antigravityGroupLabel(displayName?: string, identifier?: string) {
+  const combined = `${displayName ?? ""} ${identifier ?? ""}`;
+  if (/gemini/i.test(combined)) {
+    return "Gemini";
   }
-  if (auth.expiresAt) {
-    const expiresAt = Date.parse(auth.expiresAt);
-    if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + GEMINI_TOKEN_SKEW_MS) {
-      return undefined;
+  if (/claude|gpt|3p|third|anthropic|openai/i.test(combined)) {
+    return "Claude·GPT";
+  }
+  return displayName?.trim() || "Antigravity";
+}
+
+function antigravityBucketPeriod(
+  window?: string,
+  bucketId?: string,
+  displayName?: string
+): { period: "5h" | "weekly" | "other"; windowDurationMinutes?: number } {
+  const normalizedWindow = window?.trim().toLowerCase();
+  const combined = `${bucketId ?? ""} ${displayName ?? ""}`;
+  if (normalizedWindow === "5h" || normalizedWindow === "five_hour" || /(?:^|[-_])5h(?:$|[-_])|five[\s_-]?hour/i.test(combined)) {
+    return { period: "5h", windowDurationMinutes: 5 * 60 };
+  }
+  if (normalizedWindow === "weekly" || /(?:^|[-_])weekly(?:$|[-_])|weekly/i.test(combined)) {
+    return { period: "weekly", windowDurationMinutes: 7 * 24 * 60 };
+  }
+  return { period: "other" };
+}
+
+function normalizeRemainingFraction(remainingFraction: unknown, exhaustedHint: boolean): number | undefined {
+  if (typeof remainingFraction === "number" && Number.isFinite(remainingFraction)) {
+    return Math.min(1, Math.max(0, remainingFraction));
+  }
+  // Proto3 JSON omits 0 floats; a reset timestamp or exhausted flag means 0 remaining.
+  return exhaustedHint ? 0 : undefined;
+}
+
+function antigravityPeriodRank(windowDurationMinutes?: number) {
+  if (windowDurationMinutes === 5 * 60) {
+    return 0;
+  }
+  if (windowDurationMinutes === 7 * 24 * 60) {
+    return 1;
+  }
+  return 2;
+}
+
+function compareAntigravityWindows(left: UsageLimitWindow, right: UsageLimitWindow) {
+  if (right.percent !== left.percent) {
+    return right.percent - left.percent;
+  }
+  const leftHasReset = left.resetsAt ? 0 : 1;
+  const rightHasReset = right.resetsAt ? 0 : 1;
+  if (leftHasReset !== rightHasReset) {
+    return leftHasReset - rightHasReset;
+  }
+  return antigravityPeriodRank(left.windowDurationMinutes) - antigravityPeriodRank(right.windowDurationMinutes);
+}
+
+function buildAntigravitySummaryWindows(
+  data: AntigravityQuotaSummaryResponse,
+  dataUpdatedAt: string,
+  language: Language
+): UsageLimitWindow[] {
+  const t = getTranslations(language);
+  const groupedWindows: UsageLimitWindow[][] = [];
+  const usedIds = new Set<string>();
+
+  for (const group of data.groups ?? []) {
+    const groupLabel = antigravityGroupLabel(group.displayName, group.buckets?.[0]?.bucketId);
+    const groupWindows: UsageLimitWindow[] = [];
+
+    for (const bucket of group.buckets ?? []) {
+      const hasReset = typeof bucket.resetTime === "string" && Number.isFinite(Date.parse(bucket.resetTime));
+      const fraction = normalizeRemainingFraction(bucket.remainingFraction, Boolean(bucket.isExhausted) || hasReset);
+      if (fraction === undefined) {
+        continue;
+      }
+
+      const { period, windowDurationMinutes } = antigravityBucketPeriod(bucket.window, bucket.bucketId, bucket.displayName);
+      const baseId = (bucket.bucketId?.trim() || `${groupLabel.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${period}`).slice(0, 80);
+      let id = baseId;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${baseId}-${suffix}`;
+        suffix += 1;
+      }
+      usedIds.add(id);
+
+      groupWindows.push(
+        createWindow({
+          id,
+          label: t.usage.antigravityGroupWindowLabel(groupLabel, period, bucket.displayName?.trim()),
+          percent: (1 - fraction) * 100,
+          resetsAt: hasReset ? bucket.resetTime : undefined,
+          dataUpdatedAt,
+          windowDurationMinutes
+        }, language)
+      );
+    }
+
+    if (groupWindows.length > 0) {
+      groupWindows.sort(compareAntigravityWindows);
+      groupedWindows.push(groupWindows);
     }
   }
-  return auth.accessToken;
+
+  // Place one representative window per model group first so the compact 3-row overview
+  // card always shows every group before additional periods from a single group.
+  const representatives = groupedWindows.map((group) => group[0]);
+  const extras = groupedWindows.flatMap((group) => group.slice(1));
+  return [...representatives, ...extras];
 }
 
-async function fetchGeminiTier(accessToken: string): Promise<GeminiTierResult> {
+function buildAntigravityDirectWindows(
+  data: AntigravityDirectQuotaResponse,
+  dataUpdatedAt: string,
+  language: Language
+): UsageLimitWindow[] {
+  const t = getTranslations(language);
+  const byGroup = new Map<string, { label: string; fraction: number; resetsAt?: string }>();
+
+  for (const bucket of data.buckets ?? []) {
+    const modelId = bucket.modelId?.trim() ?? "";
+    if (!modelId || modelId.startsWith("tab_")) {
+      continue;
+    }
+    const hasReset = typeof bucket.resetTime === "string" && Number.isFinite(Date.parse(bucket.resetTime));
+    const fraction = normalizeRemainingFraction(bucket.remainingFraction, hasReset);
+    if (fraction === undefined) {
+      continue;
+    }
+    const groupLabel = antigravityGroupLabel(undefined, modelId);
+    const groupKey = groupLabel === "Gemini" ? "gemini" : groupLabel === "Claude·GPT" ? "3p" : "antigravity";
+    const current = byGroup.get(groupKey);
+    if (!current || fraction < current.fraction || (!current.resetsAt && hasReset)) {
+      byGroup.set(groupKey, {
+        label: t.usage.antigravityGroupWindowLabel(groupLabel, "other"),
+        fraction: current ? Math.min(current.fraction, fraction) : fraction,
+        resetsAt: (hasReset ? bucket.resetTime : undefined) ?? current?.resetsAt
+      });
+    }
+  }
+
+  return [...byGroup.entries()].map(([id, item]) =>
+    createWindow({
+      id,
+      label: item.label,
+      percent: (1 - item.fraction) * 100,
+      resetsAt: item.resetsAt,
+      dataUpdatedAt
+    }, language)
+  );
+}
+
+function antigravityHeaders(accessToken: string) {
+  return {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json",
+    "User-Agent": ANTIGRAVITY_USER_AGENT
+  };
+}
+
+async function resolveAntigravityContext(
+  accessToken: string,
+  state: AntigravityRequestState,
+  language: Language
+): Promise<void> {
+  if (state.projectId && Date.now() - state.projectResolvedAt < ANTIGRAVITY_PLAN_REFRESH_MS) {
+    return;
+  }
+
   const response = await fetch(CODE_ASSIST_LOAD_URL, {
     method: "POST",
-    signal: globalThis.AbortSignal.timeout(GEMINI_REQUEST_TIMEOUT_MS),
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ metadata: { pluginType: "GEMINI" } })
+    signal: globalThis.AbortSignal.timeout(ANTIGRAVITY_REQUEST_TIMEOUT_MS),
+    headers: antigravityHeaders(accessToken),
+    body: JSON.stringify({ metadata: { ideType: "ANTIGRAVITY", pluginType: "GEMINI" } })
   });
 
+  if (response.status === 401 || response.status === 403) {
+    throw new AntigravityUsageApiError(response.status, parseRetryAfterMs(response.headers.get("retry-after")), language);
+  }
   if (!response.ok) {
-    return {};
+    return;
   }
 
   const data = (await response.json()) as {
+    cloudaicompanionProject?: string | { id?: string };
+    paidTier?: { id?: string; name?: string };
     currentTier?: { id?: string; name?: string };
-    ineligibleTiers?: Array<{ reasonCode?: string }>;
   };
-  // Google stopped assigning a current tier to Gemini CLI clients; the account
-  // keeps working only through Antigravity. Report that instead of an empty badge.
-  const unsupportedClient = !data.currentTier &&
-    (data.ineligibleTiers ?? []).some((tier) => tier.reasonCode === "UNSUPPORTED_CLIENT");
-  return {
-    planLabel: formatPlanLabel(data.currentTier?.id) ?? formatPlanLabel(data.currentTier?.name),
-    unsupportedClient
-  };
+  const projectId =
+    typeof data.cloudaicompanionProject === "string"
+      ? data.cloudaicompanionProject
+      : data.cloudaicompanionProject?.id;
+  if (projectId) {
+    state.projectId = projectId;
+  }
+  const planLabel =
+    formatPlanLabel(data.paidTier?.id) ??
+    formatPlanLabel(data.paidTier?.name) ??
+    formatPlanLabel(data.currentTier?.id) ??
+    formatPlanLabel(data.currentTier?.name);
+  if (planLabel) {
+    state.planLabel = planLabel;
+    writeCachedPlanLabel("antigravity", planLabel);
+  }
+  state.projectResolvedAt = Date.now();
 }
 
-async function resolveGeminiTier(auth: ProviderAuth | undefined): Promise<GeminiTierResult> {
-  const cached = readCachedPlanLabel("gemini");
-  if (Date.now() < geminiPlanState.nextAttemptAt) {
-    return { planLabel: cached, unsupportedClient: geminiPlanState.unsupportedClient };
-  }
-  if (geminiPlanState.inFlight) {
-    return geminiPlanState.inFlight;
+async function fetchAntigravityUsage(
+  session: AntigravitySession,
+  state: AntigravityRequestState,
+  language: Language
+): Promise<UsageResult> {
+  await resolveAntigravityContext(session.accessToken, state, language);
+
+  const body = JSON.stringify(state.projectId ? { project: state.projectId } : {});
+  const headers = antigravityHeaders(session.accessToken);
+  const summaryResponse = await fetch(CODE_ASSIST_QUOTA_SUMMARY_URL, {
+    method: "POST",
+    signal: globalThis.AbortSignal.timeout(ANTIGRAVITY_REQUEST_TIMEOUT_MS),
+    headers,
+    body
+  });
+
+  const dataUpdatedAt = new Date().toISOString();
+  let windows: UsageLimitWindow[] = [];
+
+  if (summaryResponse.ok) {
+    const summaryData = (await summaryResponse.json()) as AntigravityQuotaSummaryResponse;
+    windows = buildAntigravitySummaryWindows(summaryData, dataUpdatedAt, language);
+  } else if ([401, 403, 429].includes(summaryResponse.status)) {
+    // 인증 만료와 호출 제한은 모델별 조회도 똑같이 실패하므로 바로 넘긴다. 그 밖의 실패
+    // (요약 API가 없거나 형식이 바뀐 경우)는 모델별 할당량 API로 물러난다.
+    throw new AntigravityUsageApiError(
+      summaryResponse.status,
+      parseRetryAfterMs(summaryResponse.headers.get("retry-after")),
+      language
+    );
   }
 
-  const accessToken = readUnexpiredGeminiCliToken() ?? readAntigravityToken() ?? readUnexpiredGeminiSavedToken(auth);
-  if (!accessToken) {
-    geminiPlanState.nextAttemptAt = Date.now() + GEMINI_PLAN_RETRY_MS;
-    return { planLabel: cached, unsupportedClient: geminiPlanState.unsupportedClient };
-  }
-
-  geminiPlanState.inFlight = (async () => {
-    try {
-      const result = await fetchGeminiTier(accessToken);
-      geminiPlanState.unsupportedClient = Boolean(result.unsupportedClient);
-      geminiPlanState.nextAttemptAt = Date.now() +
-        (result.planLabel || result.unsupportedClient ? GEMINI_PLAN_REFRESH_MS : GEMINI_PLAN_RETRY_MS);
-      if (result.planLabel) {
-        writeCachedPlanLabel("gemini", result.planLabel);
-        return result;
-      }
-      return { planLabel: cached, unsupportedClient: result.unsupportedClient };
-    } catch {
-      geminiPlanState.nextAttemptAt = Date.now() + GEMINI_PLAN_RETRY_MS;
-      return { planLabel: cached, unsupportedClient: geminiPlanState.unsupportedClient };
-    } finally {
-      geminiPlanState.inFlight = null;
+  if (windows.length === 0) {
+    const quotaResponse = await fetch(CODE_ASSIST_QUOTA_URL, {
+      method: "POST",
+      signal: globalThis.AbortSignal.timeout(ANTIGRAVITY_REQUEST_TIMEOUT_MS),
+      headers,
+      body
+    });
+    if (!quotaResponse.ok) {
+      throw new AntigravityUsageApiError(
+        quotaResponse.status,
+        parseRetryAfterMs(quotaResponse.headers.get("retry-after")),
+        language
+      );
     }
-  })();
-  return geminiPlanState.inFlight;
-}
-
-function readGeminiLocalSession(language: Language) {
-  const credentialsPath = path.join(homedir(), ".gemini", "oauth_creds.json");
-  // Gemini CLI keeps its token on disk; Antigravity CLI, which replaces it for
-  // Pro/Ultra and free accounts, keeps nothing there and only leaves a config
-  // directory behind. Either one means the user has a Google session.
-  const hasGeminiCliSession = existsSync(credentialsPath);
-  const hasAntigravitySession = isAntigravityConfigured();
-  if (!hasGeminiCliSession && !hasAntigravitySession) {
-    return null;
+    const quotaData = (await quotaResponse.json()) as AntigravityDirectQuotaResponse;
+    windows = buildAntigravityDirectWindows(quotaData, dataUpdatedAt, language);
   }
-  const t = getTranslations(language);
-  // Gemini CLI leaves its credentials behind after migrating, so an Antigravity
-  // install is the better description of what the user is actually running.
-  const sessionMessage = hasAntigravitySession
-    ? t.usage.antigravitySessionDetected
-    : t.usage.geminiOAuthSessionDetected;
+
+  if (windows.length === 0) {
+    throw new Error(getTranslations(language).usage.antigravityApiNoUsageInfo);
+  }
+
+  const mainWindow = [...windows].sort(compareAntigravityWindows)[0];
+  const planLabel = state.planLabel ?? readCachedPlanLabel("antigravity");
 
   return withReset({
-    used: 0,
+    used: mainWindow.percent,
     limit: 100,
     unit: "credits" as const,
-    percent: 0,
-    status: "ok" as const,
-    source: "local" as const,
-    connectionStatus: "connected" as const,
-    windows: [
-      createWindow({
-        id: "daily",
-        label: t.usage.today,
-        percent: 0,
-        resetsAt: nextLocalMidnight().toISOString(),
-        available: false,
-        quality: "unavailable",
-        message: sessionMessage
-      }, language)
-    ],
-    message: t.usage.geminiApiPending
-  }, language);
-}
-
-function geminiOAuthUsage(language: Language) {
-  const t = getTranslations(language);
-  return withReset({
-    used: 0,
-    limit: 100,
-    unit: "credits" as const,
-    percent: 0,
-    status: "ok" as const,
+    percent: mainWindow.percent,
+    status: getStatus(mainWindow.percent),
+    resetsAt: mainWindow.resetsAt,
     source: "api" as const,
     connectionStatus: "connected" as const,
-    windows: [
-      createWindow({
-        id: "daily",
-        label: t.usage.today,
-        percent: 0,
-        resetsAt: nextLocalMidnight().toISOString(),
-        available: false,
-        quality: "unavailable",
-        message: t.usage.googleOAuthConnected
-      }, language)
-    ],
-    message: t.usage.geminiApiPending
+    dataUpdatedAt,
+    resetTrackingId: session.resetTrackingId,
+    accountLabel: session.accountEmail,
+    planLabel,
+    windows
   }, language);
+}
+
+function antigravityFailureDelay(error: Error, state: AntigravityRequestState) {
+  const exponentialBackoff = Math.min(
+    ANTIGRAVITY_MIN_REFRESH_MS * 2 ** Math.max(0, state.failureCount - 1),
+    ANTIGRAVITY_MAX_BACKOFF_MS
+  );
+  const retryAfterMs = error instanceof AntigravityUsageApiError ? error.retryAfterMs : undefined;
+  return Math.max(ANTIGRAVITY_MIN_REFRESH_MS, exponentialBackoff, retryAfterMs ?? 0);
+}
+
+function antigravityFailureMessage(error: Error, state: AntigravityRequestState, language: Language) {
+  const t = getTranslations(language);
+  if (error instanceof AntigravityUsageApiError && (error.status === 401 || error.status === 403)) {
+    return t.usage.antigravitySessionExpired;
+  }
+  const retrySeconds = Math.max(1, Math.ceil((state.nextAttemptAt - Date.now()) / 1_000));
+  if (error instanceof AntigravityUsageApiError && error.status === 429) {
+    return t.usage.antigravityRateLimited(retrySeconds);
+  }
+  return t.usage.antigravityFetchFailed(retrySeconds);
+}
+
+function antigravityFailureUsage(
+  error: Error,
+  state: AntigravityRequestState,
+  language: Language,
+  accountLabel?: string
+): UsageResult {
+  const authExpired = error instanceof AntigravityUsageApiError && (error.status === 401 || error.status === 403);
+  return {
+    used: 0,
+    limit: 0,
+    unit: "credits",
+    percent: 0,
+    status: authExpired ? "signed-out" : "error",
+    source: "api",
+    connectionStatus: authExpired ? "signed-out" : "connected",
+    stale: !authExpired,
+    freshness: {
+      receivedAt: new Date().toISOString(),
+      retryAt: authExpired ? undefined : new Date(state.nextAttemptAt).toISOString(),
+      staleReason: authExpired ? undefined : error.message
+    },
+    resetTrackingId: state.resetTrackingId ?? undefined,
+    accountLabel: authExpired ? undefined : accountLabel,
+    planLabel: authExpired ? undefined : (state.planLabel ?? readCachedPlanLabel("antigravity")),
+    message: antigravityFailureMessage(error, state, language)
+  };
+}
+
+function antigravityCachedOrFailure(
+  error: Error,
+  state: AntigravityRequestState,
+  language: Language,
+  accountLabel?: string
+): UsageResult {
+  const authExpired = error instanceof AntigravityUsageApiError && (error.status === 401 || error.status === 403);
+  if (authExpired) {
+    lastSuccessfulUsage.delete("antigravity");
+    return antigravityFailureUsage(error, state, language, accountLabel);
+  }
+
+  const cached = readLastSuccessfulUsage("antigravity");
+  return cached
+    ? {
+        ...cached,
+        connectionStatus: "connected",
+        stale: true,
+        freshness: {
+          observedAt: cached.dataUpdatedAt,
+          receivedAt: new Date().toISOString(),
+          retryAt: new Date(state.nextAttemptAt).toISOString(),
+          staleReason: error.message
+        },
+        message: antigravityFailureMessage(error, state, language)
+      }
+    : antigravityFailureUsage(error, state, language, accountLabel);
+}
+
+function antigravityExpiredTokenUsage(
+  state: AntigravityRequestState,
+  language: Language,
+  accountLabel?: string
+): UsageResult {
+  const t = getTranslations(language);
+  const cached = readLastSuccessfulUsage("antigravity");
+  const retryAt = new Date(Date.now() + ANTIGRAVITY_MIN_REFRESH_MS).toISOString();
+  if (cached) {
+    return {
+      ...cached,
+      connectionStatus: "connected",
+      stale: true,
+      freshness: {
+        observedAt: cached.dataUpdatedAt,
+        receivedAt: new Date().toISOString(),
+        retryAt,
+        staleReason: t.usage.antigravityTokenExpired
+      },
+      message: t.usage.antigravityTokenExpired
+    };
+  }
+
+  return {
+    used: 0,
+    limit: 0,
+    unit: "credits",
+    percent: 0,
+    status: "error",
+    source: "api",
+    connectionStatus: "connected",
+    stale: true,
+    freshness: {
+      receivedAt: new Date().toISOString(),
+      retryAt,
+      staleReason: t.usage.antigravityTokenExpired
+    },
+    resetTrackingId: state.resetTrackingId ?? undefined,
+    accountLabel,
+    planLabel: state.planLabel ?? readCachedPlanLabel("antigravity"),
+    message: t.usage.antigravityTokenExpired
+  };
+}
+
+async function fetchThrottledAntigravityUsage(
+  session: AntigravitySession,
+  language: Language
+): Promise<UsageResult> {
+  const state = resetAntigravityRequestState(session.resetTrackingId, session.accessToken);
+  if (isAntigravityTokenExpired(session)) {
+    return antigravityExpiredTokenUsage(state, language, session.accountEmail);
+  }
+
+  if (state.inFlight) {
+    return state.inFlight;
+  }
+
+  if (Date.now() < state.nextAttemptAt) {
+    const cached = readLastSuccessfulUsage("antigravity");
+    if (!state.lastError) {
+      return cached ?? antigravityFailureUsage(
+        new Error(getTranslations(language).usage.antigravityLoadingPlaceholder),
+        state,
+        language,
+        session.accountEmail
+      );
+    }
+    return antigravityCachedOrFailure(state.lastError, state, language, session.accountEmail);
+  }
+
+  state.nextAttemptAt = Date.now() + ANTIGRAVITY_MIN_REFRESH_MS;
+  const request = (async () => {
+    try {
+      const usage = await fetchAntigravityUsage(session, state, language);
+      state.failureCount = 0;
+      state.lastError = null;
+      return antigravityRequestState === state ? rememberUsage("antigravity", usage) : usage;
+    } catch (error) {
+      if (error instanceof AntigravityUsageApiError && (error.status === 401 || error.status === 403)) {
+        state.projectId = undefined;
+        state.projectResolvedAt = 0;
+      }
+      const normalizedError =
+        error instanceof Error ? error : new Error(getTranslations(language).usage.antigravityFetchFailedGeneric);
+      state.failureCount += 1;
+      state.lastError = normalizedError;
+      state.nextAttemptAt = Date.now() + antigravityFailureDelay(normalizedError, state);
+      return antigravityRequestState === state
+        ? antigravityCachedOrFailure(normalizedError, state, language, session.accountEmail)
+        : antigravityFailureUsage(normalizedError, state, language, session.accountEmail);
+    } finally {
+      state.inFlight = null;
+    }
+  })();
+  state.inFlight = request;
+  return request;
 }
 
 const adapters: ProviderAdapter[] = PROVIDERS.map((provider) => ({
@@ -1601,27 +1981,25 @@ const adapters: ProviderAdapter[] = PROVIDERS.map((provider) => ({
       const claudeUsage = await fetchThrottledClaudeUsage(session, language);
       return claudeUsage.planLabel ? claudeUsage : { ...claudeUsage, planLabel: session.planLabel };
     }
-    if (provider.id === "gemini") {
-      const geminiUsage =
-        (isLocalProviderDetectionEnabled() ? readGeminiLocalSession(language) : null) ??
-        (auth?.type === "oauth" ? geminiOAuthUsage(language) : seededUsage(provider.id, undefined, language));
-      if (geminiUsage.connectionStatus !== "connected") {
-        return geminiUsage;
+    if (provider.id === "antigravity") {
+      const savedOAuthSession: AntigravitySession | null = auth?.type === "oauth" && credential
+        ? {
+            accessToken: credential,
+            resetTrackingId: createResetTrackingId(auth.accountLabel ?? auth.refreshToken ?? credential),
+            expiresAtMs: auth.expiresAt ? Date.parse(auth.expiresAt) : undefined,
+            refreshToken: auth.refreshToken,
+            accountEmail: auth.accountLabel
+          }
+        : null;
+      const session = savedOAuthSession ?? (isLocalProviderDetectionEnabled() ? readAntigravitySession() : null);
+      if (!session) {
+        resetAntigravityRequestState(null, null);
+        return {
+          ...seededUsage(provider.id, undefined, language),
+          connectionStatus: "signed-out" as const
+        };
       }
-      const tier = await resolveGeminiTier(auth);
-      const migrationNote = tier.unsupportedClient && !isAntigravityConfigured()
-        ? getTranslations(language).usage.geminiClientUnsupported
-        : undefined;
-      return {
-        ...geminiUsage,
-        ...(tier.planLabel ? { planLabel: tier.planLabel } : {}),
-        ...(migrationNote
-          ? {
-              message: migrationNote,
-              windows: geminiUsage.windows?.map((window) => ({ ...window, message: migrationNote }))
-            }
-          : {})
-      };
+      return fetchThrottledAntigravityUsage(session, language);
     }
     return seededUsage(provider.id, credential, language);
   }

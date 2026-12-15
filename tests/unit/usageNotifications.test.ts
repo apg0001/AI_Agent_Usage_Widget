@@ -36,7 +36,7 @@ function notificationSettings(options: SettingsOptions = {}): NotificationSettin
     providers: {
       codex: { ...providerDefaults },
       claude: { ...providerDefaults, ...options.claude },
-      gemini: { ...providerDefaults }
+      antigravity: { ...providerDefaults }
     }
   };
 }

@@ -36,7 +36,7 @@ export const defaultNotificationSettings: NotificationSettings = {
   providers: {
     codex: { ...defaultProviderNotifications },
     claude: { ...defaultProviderNotifications },
-    gemini: { ...defaultProviderNotifications }
+    antigravity: { ...defaultProviderNotifications }
   }
 };
 
@@ -55,7 +55,7 @@ const defaultSettings: AppSettings = {
   providers: {
     codex: { visible: true },
     claude: { visible: true },
-    gemini: { visible: true }
+    antigravity: { visible: true }
   }
 };
 
@@ -93,7 +93,9 @@ function normalizeProviderNotifications(value: unknown): ProviderNotificationSet
 export function normalizeNotificationSettings(value: unknown): NotificationSettings {
   const raw = value && typeof value === "object" ? value as Partial<NotificationSettings> : {};
   const rawQuietHours = raw.quietHours && typeof raw.quietHours === "object" ? raw.quietHours : undefined;
-  const rawProviders = raw.providers && typeof raw.providers === "object" ? raw.providers : undefined;
+  const rawProviders = raw.providers && typeof raw.providers === "object"
+    ? raw.providers as Record<string, unknown>
+    : undefined;
   return {
     enabled: typeof raw.enabled === "boolean" ? raw.enabled : defaultNotificationSettings.enabled,
     cooldownMinutes: typeof raw.cooldownMinutes === "number" && Number.isFinite(raw.cooldownMinutes)
@@ -109,33 +111,43 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
     providers: {
       codex: normalizeProviderNotifications(rawProviders?.codex),
       claude: normalizeProviderNotifications(rawProviders?.claude),
-      gemini: normalizeProviderNotifications(rawProviders?.gemini)
+      antigravity: normalizeProviderNotifications(rawProviders?.antigravity ?? rawProviders?.gemini)
     }
   };
 }
 
 function normalizeSettings(value: unknown): AppSettings {
   const raw = value && typeof value === "object" ? value as Partial<AppSettings> : {};
-  const rawProviders = raw.providers && typeof raw.providers === "object" ? raw.providers : undefined;
+  const rawProviders = raw.providers && typeof raw.providers === "object"
+    ? raw.providers as Record<string, unknown>
+    : undefined;
   const providers = { ...defaultSettings.providers } as AppSettings["providers"];
 
   for (const provider of PROVIDERS) {
-    const rawProvider = rawProviders?.[provider.id] as unknown;
+    const rawProvider = rawProviders?.[provider.id];
+    const migratedVisibilitySource = provider.id === "antigravity" && rawProvider === undefined
+      ? rawProviders?.gemini
+      : undefined;
     const rawProviderObject = rawProvider && typeof rawProvider === "object"
       ? rawProvider as Partial<AppSettings["providers"][ProviderId]>
+      : {};
+    const legacyProviderObject = migratedVisibilitySource && typeof migratedVisibilitySource === "object"
+      ? migratedVisibilitySource as Partial<AppSettings["providers"][ProviderId]>
       : {};
     const normalizedProvider = {
       ...defaultSettings.providers[provider.id],
       ...rawProviderObject,
       visible: typeof rawProviderObject.visible === "boolean"
         ? rawProviderObject.visible
-        : defaultSettings.providers[provider.id].visible
+        : typeof legacyProviderObject.visible === "boolean"
+          ? legacyProviderObject.visible
+          : defaultSettings.providers[provider.id].visible
     };
     providers[provider.id] = normalizedProvider;
     if (normalizedProvider.auth && !["token", "oauth"].includes(normalizedProvider.auth.type)) {
       delete normalizedProvider.auth;
     }
-    if (provider.id === "claude" && normalizedProvider.auth?.type === "token") {
+    if ((provider.id === "claude" || provider.id === "antigravity") && normalizedProvider.auth?.type === "token") {
       delete normalizedProvider.auth;
     }
   }
@@ -250,9 +262,9 @@ export function toPublicSettings(settings: AppSettings): PublicAppSettings {
         visible: settings.providers.claude.visible,
         hasSavedAuth: Boolean(settings.providers.claude.auth)
       },
-      gemini: {
-        visible: settings.providers.gemini.visible,
-        hasSavedAuth: Boolean(settings.providers.gemini.auth)
+      antigravity: {
+        visible: settings.providers.antigravity.visible,
+        hasSavedAuth: Boolean(settings.providers.antigravity.auth)
       }
     }
   };

@@ -51,7 +51,7 @@ export function createDiagnosticsReport(snapshot: UsageSnapshot, metadata: Diagn
       providers: {
         codex: { visible: snapshot.settings.providers.codex.visible },
         claude: { visible: snapshot.settings.providers.claude.visible },
-        gemini: { visible: snapshot.settings.providers.gemini.visible }
+        antigravity: { visible: snapshot.settings.providers.antigravity.visible }
       }
     },
     providers: snapshot.usage.map((usage) => ({

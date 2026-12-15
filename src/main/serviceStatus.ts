@@ -216,12 +216,12 @@ export class ServiceStatusClient {
   }
 
   async getAllProviderServiceStatuses(): Promise<Record<ProviderId, ProviderServiceStatus>> {
-    const [codex, claude, gemini] = await Promise.all([
+    const [codex, claude, antigravity] = await Promise.all([
       this.getProviderServiceStatus("codex"),
       this.getProviderServiceStatus("claude"),
-      this.getProviderServiceStatus("gemini")
+      this.getProviderServiceStatus("antigravity")
     ]);
-    return { codex, claude, gemini };
+    return { codex, claude, antigravity };
   }
 
   private async fetchStatus(provider: ProviderId, sourceUrl: string): Promise<ProviderServiceStatus> {

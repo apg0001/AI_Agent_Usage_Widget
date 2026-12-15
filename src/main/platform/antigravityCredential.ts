@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+
 /**
  * Antigravity CLI replaces Gemini CLI for Google AI Pro/Ultra and free users.
  * Unlike Gemini CLI it keeps no token on disk — the official docs only say it
@@ -18,9 +20,13 @@ export type AntigravityCredential = {
   accessToken: string;
   /** Epoch milliseconds, when the blob carried an expiry we could parse. */
   expiresAtMs?: number;
+  refreshToken?: string;
+  accountEmail?: string;
 };
 
 const ACCESS_TOKEN_KEYS = ["access_token", "accessToken"];
+const REFRESH_TOKEN_KEYS = ["refresh_token", "refreshToken"];
+const ID_TOKEN_KEYS = ["id_token", "idToken"];
 const EXPIRY_KEYS = ["expiry", "expires_at", "expiresAt", "expiry_date", "expiryDate"];
 const MAX_BARE_TOKEN_LENGTH = 8_192;
 const MAX_SEARCH_DEPTH = 4;
@@ -52,6 +58,39 @@ function readExpiryMs(record: Record<string, unknown>): number | undefined {
   return undefined;
 }
 
+function decodeJwtEmail(token: string | undefined): string | undefined {
+  const payload = token?.split(".")[1];
+  if (!payload) {
+    return undefined;
+  }
+  try {
+    const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+    const json = Buffer.from(normalized, "base64").toString("utf8");
+    const claims = JSON.parse(json) as { email?: unknown };
+    return typeof claims.email === "string" && claims.email.includes("@") ? claims.email.trim() : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function searchField(value: unknown, keys: string[], depth: number): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value) || depth > MAX_SEARCH_DEPTH) {
+    return undefined;
+  }
+  const record = value as Record<string, unknown>;
+  const direct = readString(record, keys);
+  if (direct) {
+    return direct;
+  }
+  for (const nested of Object.values(record)) {
+    const found = searchField(nested, keys, depth + 1);
+    if (found) {
+      return found;
+    }
+  }
+  return undefined;
+}
+
 function searchCredential(value: unknown, depth: number): AntigravityCredential | null {
   if (!value || typeof value !== "object" || Array.isArray(value) || depth > MAX_SEARCH_DEPTH) {
     return null;
@@ -60,7 +99,11 @@ function searchCredential(value: unknown, depth: number): AntigravityCredential 
   const record = value as Record<string, unknown>;
   const accessToken = readString(record, ACCESS_TOKEN_KEYS);
   if (accessToken) {
-    return { accessToken, expiresAtMs: readExpiryMs(record) };
+    return {
+      accessToken,
+      expiresAtMs: readExpiryMs(record),
+      refreshToken: readString(record, REFRESH_TOKEN_KEYS)
+    };
   }
 
   for (const nested of Object.values(record)) {
@@ -83,7 +126,15 @@ export function parseAntigravityCredential(raw: string | null | undefined): Anti
     if (typeof parsed === "string" && parsed.trim()) {
       return { accessToken: parsed.trim() };
     }
-    return searchCredential(parsed, 0);
+    const found = searchCredential(parsed, 0);
+    if (!found) {
+      return null;
+    }
+    const email = searchField(parsed, ["email"], 0) ?? decodeJwtEmail(searchField(parsed, ID_TOKEN_KEYS, 0));
+    return {
+      ...found,
+      ...(email ? { accountEmail: email } : {})
+    };
   } catch {
     // A bare token is the other plausible shape; anything with whitespace is
     // more likely to be a stray log line than a credential.

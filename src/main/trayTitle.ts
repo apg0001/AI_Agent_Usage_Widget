@@ -3,7 +3,7 @@ import { PROVIDERS, UsageSnapshot } from "../shared/types.js";
 const providerInitials = {
   codex: "Co",
   claude: "Cl",
-  gemini: "G"
+  antigravity: "Ag"
 } as const;
 
 export function getTrayTitle(snapshot: UsageSnapshot) {

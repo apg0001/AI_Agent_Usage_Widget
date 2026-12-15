@@ -8,7 +8,7 @@ const baseSettings: AppSettings = {
   providers: {
     codex: { visible: true },
     claude: { visible: true },
-    gemini: { visible: true }
+    antigravity: { visible: true }
   }
 };
 
@@ -41,7 +41,7 @@ describe("fetchUsageSnapshot", () => {
       }
     });
 
-    expect(usage.map((item) => item.provider)).toEqual(["codex", "gemini"]);
+    expect(usage.map((item) => item.provider)).toEqual(["codex", "antigravity"]);
   });
 
   it("토큰이 없는 제공자는 로그아웃 상태로 표시한다", async () => {
@@ -70,28 +70,6 @@ describe("fetchUsageSnapshot", () => {
     expect(codex?.status).not.toBe("signed-out");
     expect(codex?.limit).toBe(500);
     expect(codex?.percent).toBeGreaterThan(0);
-  });
-
-  it("Gemini는 OAuth 인증 상태를 로그인으로 표시한다", async () => {
-    const usage = await fetchUsageSnapshot({
-      ...baseSettings,
-      providers: {
-        ...baseSettings.providers,
-        gemini: {
-          visible: true,
-          auth: {
-            type: "oauth",
-            accessToken: "gemini-oauth-token",
-            accountLabel: "Google OAuth"
-          }
-        }
-      }
-    });
-
-    const gemini = usage.find((item) => item.provider === "gemini");
-    expect(gemini?.status).toBe("ok");
-    expect(gemini?.source).toBe("api");
-    expect(gemini?.windows?.some((window) => window.id === "daily")).toBe(true);
   });
 
   it("Claude는 앱 토큰 인증을 로그인 상태로 보지 않는다", async () => {

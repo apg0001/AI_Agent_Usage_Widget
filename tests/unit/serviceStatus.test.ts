@@ -89,11 +89,11 @@ describe("ServiceStatusClient", () => {
     expect((await client.getProviderServiceStatus("claude")).state).toBe("outage");
   });
 
-  it("Gemini는 부정확한 광역 상태를 대신 사용하지 않고 unknown을 반환한다", async () => {
+  it("Antigravity는 부정확한 광역 상태를 대신 사용하지 않고 unknown을 반환한다", async () => {
     const fetcher = vi.fn();
     const client = new ServiceStatusClient({ fetcher });
 
-    const status = await client.getProviderServiceStatus("gemini");
+    const status = await client.getProviderServiceStatus("antigravity");
 
     expect(status.state).toBe("unknown");
     expect(status.source).toBe("unavailable");

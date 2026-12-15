@@ -3,7 +3,7 @@ import { PROVIDERS, ProviderId, ProviderUsage, UsageSnapshot } from "../shared/t
 const providerInitials: Record<ProviderId, string> = {
   codex: "Co",
   claude: "Cl",
-  gemini: "G"
+  antigravity: "Ag"
 };
 
 const STATUS_FILL_COLOR: Record<ProviderUsage["status"], string> = {
@@ -49,7 +49,7 @@ export const TRAY_ICON_RENDER_SIZE = 128;
  * Codex/Claude 등 제공자별 사용률을 아이콘 비트맵 안에 색상 구획 + 숫자로 직접 그려 넣는다.
  * 제공자별 구획은 위에서 아래로 쌓아(세로 배치) 각 구획이 아이콘 전체 너비를 쓰도록 해서
  * 나란히 놓는 방식보다 숫자를 더 크게 그릴 수 있게 한다.
- * 표시 순서는 설정 화면 및 macOS 메뉴바 텍스트와 동일하게 PROVIDERS 순서(Codex → Claude → Gemini)를 따른다.
+ * 표시 순서는 설정 화면 및 macOS 메뉴바 텍스트와 동일하게 PROVIDERS 순서(Codex → Claude → Antigravity)를 따른다.
  */
 export function buildUsageTrayIconSvg(snapshot: UsageSnapshot): string {
   const segments = buildTraySegments(snapshot);
