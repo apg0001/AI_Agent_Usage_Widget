@@ -6,7 +6,7 @@ README에 담기엔 너무 자세한, "실제로 어떻게 사용량을 가져�
 
 - **Codex**: 먼저 `~/.codex/sessions`의 최신 rate limit 기록을 읽고, 사용할 수 있는 로컬 기록이 없을 때 `~/.codex/auth.json`의 access token으로 사용량 API를 호출합니다. `CODEX_HOME`이 설정되어 있으면 그 디렉터리를 사용합니다.
 - **Claude**: Claude Code가 저장한 로컬 OAuth 세션(`~/.claude/.credentials.json`)을 우선 사용합니다. `CLAUDE_CONFIG_DIR`이 설정되어 있으면 그 디렉터리를 사용하고, macOS에서는 Keychain fallback도 사용해 Anthropic usage API를 호출합니다. 5시간/주간 창과 초기화 시간을 표시합니다.
-- **Gemini**: `~/.gemini/oauth_creds.json` 로그인 상태를 감지합니다. 다만 2026년 6월 18일부터 Gemini CLI의 개인 계정 Google 로그인은 Antigravity CLI 전환 대상입니다. 기존 세션이 없으면 Antigravity CLI 전환 또는 API key 흐름이 필요합니다.
+- **Antigravity**: `agy` CLI나 Antigravity 앱이 OS 키링(macOS 키체인, Windows 자격 증명 관리자, Linux Secret Service)에 저장한 Google 로그인 세션을 읽습니다. `~/.gemini/antigravity-cli` 또는 `~/.gemini/antigravity` 폴더가 있을 때만 키링을 조회합니다. Gemini CLI 지원은 제거했습니다.
 
 앱에서 직접 저장한 인증 정보는 앱 userData 디렉터리의 JSON 설정 파일에 저장합니다. 배포 전에는 macOS Keychain 저장 방식으로 바꾸는 것을 권장합니다.
 
@@ -14,7 +14,7 @@ README에 담기엔 너무 자세한, "실제로 어떻게 사용량을 가져�
 
 - Codex는 제공자 API가 주는 사용량 창 길이에 따라 `주간 한도`, `n일 한도`, `n시간 한도`처럼 표시합니다. 현재 로컬 Codex 응답은 604800초, 즉 7일 주간 창으로 확인되었습니다.
 - Claude는 제공자 API가 주는 `5시간 한도`와 `주간 한도` 사용률, 초기화까지 남은 시간을 동일한 크기의 행으로 표시합니다.
-- Gemini는 OAuth 로그인 상태와 오늘 자정까지 남은 시간을 표시합니다. 실제 일일 사용률은 Gemini 사용량 API가 확정되면 연결합니다.
+- Antigravity는 Code Assist 할당량 API로 모델 그룹(Gemini, Claude·GPT)별 5시간·주간 사용률과 초기화 시각을 표시하고, 가장 많이 쓴 구간을 대표 사용률로 씁니다. 토큰이 만료됐으면 API를 호출하지 않고 `agy`나 Antigravity 앱을 실행해 갱신하라고 안내합니다.
 - 네트워크나 Keychain 조회가 순간 실패하면 Codex/Claude는 마지막 정상 사용량을 유지해 로그인 상태가 깜빡이지 않게 합니다.
 
 ## 상세 화면과 로컬 이력
@@ -31,7 +31,7 @@ README에 담기엔 너무 자세한, "실제로 어떻게 사용량을 가져�
 - Claude 세션 감지 여부와 사용량 API 성공 여부를 별도로 관리하므로, 요청 제한이나 일시적인 네트워크 오류를 미로그인으로 표시하지 않습니다.
 - 각 제공자와 한도 구간의 사용률이 이전 정상 관측값 `> 0%`에서 실제 `0%`로 바뀌면 운영체제 알림을 한 번 표시합니다. 첫 관측부터 0%인 경우, 미로그인·API 오류·오래된 캐시 값은 알림에서 제외합니다.
 - 제공자별로 75%·90%·100% 경고, 초기화 알림, 초기화 전 예상 소진 알림을 켜고 끌 수 있습니다. 한 번의 급상승으로 여러 임계치를 넘으면 가장 높은 단계만 알리고, 쿨다운과 자정을 지나는 방해 금지 시간도 공통 적용합니다.
-- Claude Code/Claude API와 Codex의 공식 상태 페이지를 5분 간격으로 확인합니다. 장애와 복구가 확인되면 알림을 표시하고, Gemini는 정확히 대응되는 공식 CLI 컴포넌트가 없어 `상태 확인 불가`로 둡니다.
+- Claude Code/Claude API와 Codex의 공식 상태 페이지를 5분 간격으로 확인합니다. 장애와 복구가 확인되면 알림을 표시하고, Antigravity는 정확히 대응되는 공식 컴포넌트가 없어 `상태 확인 불가`로 둡니다.
 - 설정의 `진단 정보 복사`는 앱 버전, 플랫폼, 사용률, 출처와 갱신 상태만 복사합니다. 토큰, 계정 라벨, 홈 경로와 계정 추적값은 제외합니다.
 
 ## 로그인 상세
@@ -39,8 +39,8 @@ README에 담기엔 너무 자세한, "실제로 어떻게 사용량을 가져�
 - Codex는 CLI 세션이 있으면 자동으로 연결됩니다. 필요하면 카드의 토큰 입력칸에 토큰을 넣고 `로그인`을 누릅니다.
 - Claude는 Claude Code를 연 뒤 `/login`을 실행하면 앱이 해당 세션을 자동으로 확인합니다.
 - Claude Code의 로그인은 매번 다시 할 필요가 없습니다. GigaCharge는 저장된 로그인과 refresh credential이 남아 있으면 이를 연결된 세션으로 표시하고, Claude Code가 회전형 OAuth 토큰을 갱신해 파일이나 Keychain에 저장하면 다음 화면 갱신에서 즉시 반영합니다. 여러 Claude Code 프로세스의 토큰 갱신을 방해하지 않도록 GigaCharge 자체는 refresh token을 소비하지 않습니다.
-- Gemini는 기존 `~/.gemini/oauth_creds.json` 세션이 있으면 자동 감지됩니다. 개인 계정에서 `gemini` Google 로그인이 막히면 Antigravity CLI로 전환하거나 API key 인증을 사용해야 합니다.
-- 앱 안의 Gemini `Google OAuth 로그인` 버튼을 사용하려면 실행 환경에 `GEMINI_OAUTH_CLIENT_ID`, `GEMINI_OAUTH_CLIENT_SECRET`가 필요합니다. 일반 배포판에서는 Google의 Gemini CLI/Antigravity 전환 정책 때문에 기존 CLI 세션 또는 API key 기반 흐름을 우선 확인해야 합니다.
+- Antigravity는 `agy` CLI 또는 Antigravity 앱에서 Google 계정으로 로그인하면 자동 감지됩니다. 앱 안에서 따로 로그인하는 버튼은 없습니다.
+- 이전 버전의 Gemini 표시·알림 설정은 업데이트 후 Antigravity 설정으로 그대로 옮겨집니다.
 
 ## 플랫폼별 구조
 

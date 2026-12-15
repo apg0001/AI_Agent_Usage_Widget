@@ -81,7 +81,7 @@ npm run build
 - `tests/unit/trayTitle.test.ts`: 메뉴바 약칭과 퍼센트 표시를 검증합니다.
 - `tests/unit/usageProviders.test.ts`: 사용량 계산, 로그아웃 상태, 초기화 시간 포맷을 검증합니다.
 - `tests/integration/crossPlatformBuild.test.ts`: `package:mac`, `package:win`, `package:linux` 스크립트와 패키징 타깃, 패키징 포함 범위를 검증합니다.
-- `tests/integration/localSessionDetection.test.ts`: Codex/Claude/Gemini 로컬 세션 연결과 플랫폼 어댑터 분기를 검증합니다.
+- `tests/integration/localSessionDetection.test.ts`: Codex/Claude/Antigravity 로컬 세션 연결과 플랫폼 어댑터 분기를 검증합니다.
 - `tests/integration/packagedRendererPath.test.ts`: 패키지 앱에서 렌더러 경로를 올바르게 찾는지 검증합니다.
 - `tests/integration/providerFlow.test.ts`: 표시 모델 선택, 로그인, 로그아웃 흐름을 검증합니다.
 

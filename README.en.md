@@ -2,7 +2,7 @@
 
 *[한국어](README.md) | English*
 
-A tray widget that shows your Codex, Claude, and Gemini usage right from the macOS menu bar, Windows system tray, or Linux top bar.
+A tray widget that shows your Codex, Claude, and Antigravity usage right from the macOS menu bar, Windows system tray, or Linux top bar.
 
 ![GigaCharge screenshot](docs/screenshot.png)
 
@@ -33,7 +33,7 @@ A tray widget that shows your Codex, Claude, and Gemini usage right from the mac
 
 ## How usage analysis works
 
-GigaCharge does not count tokens or requests on its own. It collects the **per-period usage percentage** returned by local CLI records or provider usage APIs, and computes local history and burn trends without mixing accounts or limit windows that carry identifying information. Real usage analysis currently applies to Codex and Claude; Gemini has no stable official quota source, so only its sign-in status is detected. In the app's provider detail view, tapping the `?` button next to `Projected exhaustion` shows a summary of how this works.
+GigaCharge does not count tokens or requests on its own. It collects the **per-period usage percentage** returned by local CLI records or provider usage APIs, and computes local history and burn trends without mixing accounts or limit windows that carry identifying information. Real usage analysis applies to Codex, Claude, and Antigravity. For Antigravity, the 5-hour and weekly limits of the Gemini model group and the Claude/GPT model group are shown separately. In the app's provider detail view, tapping the `?` button next to `Projected exhaustion` shows a summary of how this works.
 
 ### Data source and freshness
 
@@ -61,7 +61,7 @@ GigaCharge does not count tokens or requests on its own. It collects the **per-p
 - Reset alerts only fire when a healthy response for the same account/limit window shows usage change from `above 0% → 0%`. A first observation of 0%, and error/signed-out/cache values, are never treated as a reset.
 - Projected-exhaustion alerts fire once per period when a computable trend shows 100% would be reached before the reset time. Threshold and projected-exhaustion alerts, if conditions still hold, are delivered right after the cooldown ends, but real 0%-reset alerts are never subject to cooldown.
 - Events that occur while notifications are off or during quiet hours are not replayed later in a batch. The evaluation baseline is kept for the life of the running app; restarting the app resets the baseline to the first healthy observation.
-- Codex is checked against the Codex component of the OpenAI status page, and Claude against the Claude Code/Claude API components, every 5 minutes. If a new check fails, the last healthy status is kept; if there has never been a successful check, it shows `Status unavailable`. Gemini has no exactly matching official CLI status component, so it always shows `Status unavailable`. This public status is not a diagnosis of any particular account's sign-in or quota issue.
+- Codex is checked against the Codex component of the OpenAI status page, and Claude against the Claude Code/Claude API components, every 5 minutes. If a new check fails, the last healthy status is kept; if there has never been a successful check, it shows `Status unavailable`. Antigravity has no exactly matching official status component, so it always shows `Status unavailable`. This public status is not a diagnosis of any particular account's sign-in or quota issue.
 
 > Projected exhaustion is a reference value based on a straight-line trend of recent usage. It cannot account for prompt size, model changes, parallel work, or provider aggregation delays or plan changes ahead of time, so it does not guarantee the actual exhaustion time.
 
@@ -69,7 +69,7 @@ GigaCharge does not count tokens or requests on its own. It collects the **per-p
 
 1. Turn on the toggle for each model you want to show.
 2. For Codex and Claude, signing in from each CLI (`codex login`, or `/login` inside Claude Code) lets the app automatically find and connect the session. Codex also lets you paste a token directly into its card if needed.
-3. Gemini automatically detects a `gemini` CLI sign-in session.
+3. For Antigravity, sign in with your Google account in the `agy` CLI or the Antigravity app; the app finds the session stored in the OS keyring automatically.
 4. Already-connected providers show a `Log out` button in the same spot.
 
 Sign-in state is re-detected from each CLI's saved session, so it persists across app restarts. Settings entered directly in the app are also preserved. For more detail on how things work internally (local session detection paths, per-period usage calculation, etc.), see [FEATURES.md](FEATURES.md).
