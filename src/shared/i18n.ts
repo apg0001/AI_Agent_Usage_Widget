@@ -74,6 +74,7 @@ export type Translations = {
     observedRange: (from: string, to: string) => string;
     summary: (min: number, max: number, count: number) => string;
     rangeAria: string;
+    windowAria: string;
   };
   pace: {
     learningTitle: string;
@@ -427,7 +428,8 @@ const ko: Translations = {
       `${usageLabel} 최근 ${rangeLabel} 사용률${observedRangeLabel}, 최저 ${min}%, 최고 ${max}%`,
     observedRange: (from, to) => `, ${from}부터 ${to}까지`,
     summary: (min, max, count) => `최저 ${min}% · 최고 ${max}% · ${count}개 기록`,
-    rangeAria: "사용 이력 기간"
+    rangeAria: "사용 이력 기간",
+    windowAria: "사용 이력을 볼 한도"
   },
   pace: {
     learningTitle: "소진 속도를 학습 중입니다",
@@ -775,7 +777,8 @@ const en: Translations = {
       `${usageLabel} usage over the last ${rangeLabel}${observedRangeLabel}, low ${min}%, high ${max}%`,
     observedRange: (from, to) => `, from ${from} to ${to}`,
     summary: (min, max, count) => `Low ${min}% · High ${max}% · ${count} records`,
-    rangeAria: "Usage history range"
+    rangeAria: "Usage history range",
+    windowAria: "Limit to show usage history for"
   },
   pace: {
     learningTitle: "Learning your burn rate",

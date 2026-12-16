@@ -923,6 +923,67 @@ footer {
   opacity: 0.6;
 }
 
+.history-window-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -2px 0 10px;
+}
+
+.history-window-picker button {
+  min-height: 30px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 10px 0 9px;
+  border: 1px solid var(--ink-200);
+  border-radius: 999px;
+  background: var(--ink-50);
+  color: var(--ink-500);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.history-window-picker button:hover {
+  border-color: var(--ink-300);
+  color: var(--ink-700);
+}
+
+.history-window-picker button.active {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--ink-900);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.history-window-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--status-muted);
+}
+
+.history-window-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-window-percent {
+  color: var(--ink-400);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-window-picker button.active .history-window-percent {
+  color: var(--ink-600);
+}
+
 .history-chart svg {
   width: 100%;
   height: 76px;

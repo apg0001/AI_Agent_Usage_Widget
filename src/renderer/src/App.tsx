@@ -545,22 +545,70 @@ function ProviderCard({
   );
 }
 
+// 한도 구간(5시간, 주간 등)마다 이력이 따로 쌓인다. 구간이 둘 이상이면 어느 구간의
+// 이력을 볼지 고르게 하고, 각 버튼에 지금 사용률을 함께 보여 준다.
+function HistoryWindowPicker({
+  usage,
+  windows,
+  selectedId,
+  onSelect
+}: {
+  usage: ProviderUsage;
+  windows: UsageLimitWindow[];
+  selectedId: string;
+  onSelect: (windowId: string) => void;
+}) {
+  const { t, bands } = useI18n();
+  if (windows.length < 2) {
+    return null;
+  }
+
+  return (
+    <div className="history-window-picker" role="group" aria-label={t.history.windowAria}>
+      {windows.map((window) => {
+        const available = window.available !== false;
+        const percent = Math.round(window.percent);
+        const active = window.id === selectedId;
+        return (
+          <button
+            key={window.id}
+            type="button"
+            className={active ? "active" : ""}
+            aria-pressed={active}
+            onClick={() => onSelect(window.id)}
+          >
+            <span
+              className="history-window-dot"
+              style={{ background: available ? meterColor(percent, usage.status, bands) : undefined }}
+              aria-hidden="true"
+            />
+            <span className="history-window-label">{window.label}</span>
+            <span className="history-window-percent">{available ? `${percent}%` : "—"}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function HistoryChart({
   usage,
+  window,
   history,
   loading,
   range
 }: {
   usage: ProviderUsage;
+  window?: UsageLimitWindow;
   history?: ProviderHistory;
   loading: boolean;
   range: UsageHistoryRange;
 }) {
   const { t } = useI18n();
-  const primaryWindowId = providerWindows(usage, t)[0]?.id;
+  const windowId = window?.id;
   const points = useMemo(
-    () => normalizeHistoryPoints((history?.points ?? []).filter((point) => point.windowId === primaryWindowId)),
-    [history?.points, primaryWindowId]
+    () => normalizeHistoryPoints((history?.points ?? []).filter((point) => point.windowId === windowId)),
+    [history?.points, windowId]
   );
 
   const geometry = useMemo(() => {
@@ -611,7 +659,13 @@ function HistoryChart({
       <svg
         viewBox="0 0 320 70"
         role="img"
-        aria-label={t.history.chartAria(usage.label, t.historyRange[range], observedRangeLabel, Math.round(geometry.min), Math.round(geometry.max))}
+        aria-label={t.history.chartAria(
+          window ? `${usage.label} ${window.label}` : usage.label,
+          t.historyRange[range],
+          observedRangeLabel,
+          Math.round(geometry.min),
+          Math.round(geometry.max)
+        )}
         preserveAspectRatio="none"
       >
         <line x1="8" x2="312" y1="8" y2="8" className="chart-guide" />
@@ -968,6 +1022,9 @@ function ProviderDetail({
   const { t } = useI18n();
   const windows = providerWindows(usage, t);
   const providerAlerts = snapshot.settings.notifications.providers[usage.provider];
+  const [historyWindowId, setHistoryWindowId] = useState<string | undefined>(undefined);
+  // 고른 구간이 사라지면(제공자 전환, 응답 변화) 첫 번째 구간으로 돌아간다.
+  const historyWindow = windows.find((window) => window.id === historyWindowId) ?? windows[0];
 
   return (
     <>
@@ -1043,7 +1100,13 @@ function ProviderDetail({
               ))}
             </div>
           </div>
-          <HistoryChart usage={usage} history={history} loading={historyLoading} range={historyRange} />
+          <HistoryWindowPicker
+            usage={usage}
+            windows={windows}
+            selectedId={historyWindow?.id ?? ""}
+            onSelect={setHistoryWindowId}
+          />
+          <HistoryChart usage={usage} window={historyWindow} history={history} loading={historyLoading} range={historyRange} />
         </section>
 
         <DataStatus usage={usage} onOpenStatusPage={onOpenStatusPage} />
