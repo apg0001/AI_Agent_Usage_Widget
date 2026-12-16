@@ -46,6 +46,7 @@ import {
   UsageSnapshot
 } from "../../shared/types";
 import { getTranslations, Translations } from "../../shared/i18n";
+import { formatUsagePercent } from "../../shared/percent";
 import { buildHistoryAxisTicks, normalizeHistoryPoints } from "./historyAxis";
 import { measureContentHeight } from "./panelMeasure";
 import "./styles.css";
@@ -349,7 +350,8 @@ function UsageAnalysisHelp() {
 function WindowMeter({ usage, window, compact = false }: { usage: ProviderUsage; window: UsageLimitWindow; compact?: boolean }) {
   const { t, bands } = useI18n();
   const available = windowIsAvailable(window);
-  const percent = available ? Math.min(100, Math.max(0, Math.round(window.percent))) : 0;
+  const percent = available ? Math.min(100, Math.max(0, window.percent)) : 0;
+  const percentText = formatUsagePercent(percent);
   const description = window.message ?? (window.resetRemaining ? t.format.resetUntil(window.resetRemaining) : t.format.noResetTime);
   const elapsedPercent = compact ? undefined : getWindowElapsedPercent(window);
   const roundedElapsedPercent = elapsedPercent === undefined ? undefined : Math.round(elapsedPercent);
@@ -359,7 +361,7 @@ function WindowMeter({ usage, window, compact = false }: { usage: ProviderUsage;
     <div className={`window-meter${compact ? " compact" : ""}`}>
       <div className="window-meter-heading">
         <span>{window.label}</span>
-        <strong>{available ? `${percent}%` : "—"}</strong>
+        <strong>{available ? `${percentText}%` : "—"}</strong>
       </div>
       <div
         className="meter"
@@ -367,9 +369,9 @@ function WindowMeter({ usage, window, compact = false }: { usage: ProviderUsage;
         aria-label={t.provider.windowUsageAria(usage.label, window.label)}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={available ? percent : undefined}
+        aria-valuenow={available ? Number(percentText) : undefined}
         aria-valuetext={available
-          ? t.provider.windowUsageValueText(percent, roundedElapsedPercent)
+          ? t.provider.windowUsageValueText(percentText, roundedElapsedPercent)
           : t.provider.windowUnavailable}
       >
         <span className="meter-fill" style={{ width: `${percent}%`, background: meterColor(percent, usage.status, bands) }} />
@@ -567,7 +569,7 @@ function HistoryWindowPicker({
     <div className="history-window-picker" role="group" aria-label={t.history.windowAria}>
       {windows.map((window) => {
         const available = window.available !== false;
-        const percent = Math.round(window.percent);
+        const percent = window.percent;
         const active = window.id === selectedId;
         return (
           <button
@@ -583,7 +585,7 @@ function HistoryWindowPicker({
               aria-hidden="true"
             />
             <span className="history-window-label">{window.label}</span>
-            <span className="history-window-percent">{available ? `${percent}%` : "—"}</span>
+            <span className="history-window-percent">{available ? `${formatUsagePercent(percent)}%` : "—"}</span>
           </button>
         );
       })}
@@ -663,8 +665,8 @@ function HistoryChart({
           window ? `${usage.label} ${window.label}` : usage.label,
           t.historyRange[range],
           observedRangeLabel,
-          Math.round(geometry.min),
-          Math.round(geometry.max)
+          formatUsagePercent(geometry.min),
+          formatUsagePercent(geometry.max)
         )}
         preserveAspectRatio="none"
       >
@@ -686,7 +688,7 @@ function HistoryChart({
           </time>
         ))}
       </div>
-      <p className="history-summary">{t.history.summary(Math.round(geometry.min), Math.round(geometry.max), points.length)}</p>
+      <p className="history-summary">{t.history.summary(formatUsagePercent(geometry.min), formatUsagePercent(geometry.max), points.length)}</p>
     </div>
   );
 }
@@ -712,7 +714,7 @@ function PaceSummary({ usage }: { usage: ProviderUsage }) {
     );
   }
 
-  const projected = pace.projectedPercentAtReset === undefined ? undefined : Math.max(0, Math.round(pace.projectedPercentAtReset));
+  const projected = pace.projectedPercentAtReset === undefined ? undefined : Math.max(0, pace.projectedPercentAtReset);
   const rate = pace.burnRatePercentPerHour;
 
   return (
@@ -725,9 +727,9 @@ function PaceSummary({ usage }: { usage: ProviderUsage }) {
             ? t.pace.exhaustedAt(formatDateTime(pace.estimatedExhaustedAt, t.format.dateLocale))
             : projected === undefined
               ? t.pace.calculating
-              : t.pace.projectedAtReset(projected)}
+              : t.pace.projectedAtReset(formatUsagePercent(projected))}
         </strong>
-        <p>{rate === undefined ? t.pace.sampleBased(pace.sampleCount) : t.pace.rateAndSampleBased(rate.toFixed(1), pace.sampleCount)}</p>
+        <p>{rate === undefined ? t.pace.sampleBased(pace.sampleCount) : t.pace.rateAndSampleBased(rate.toFixed(rate > 0 && rate < 1 ? 2 : 1), pace.sampleCount)}</p>
       </div>
     </div>
   );

@@ -40,7 +40,7 @@ export type Translations = {
     detailAria: (label: string) => string;
     detail: string;
     windowUsageAria: (usageLabel: string, windowLabel: string) => string;
-    windowUsageValueText: (percent: number, elapsedPercent?: number) => string;
+    windowUsageValueText: (percent: string, elapsedPercent?: number) => string;
     windowUnavailable: string;
     periodElapsed: (percent: number) => string;
     statusAriaPrefix: (label: string) => string;
@@ -70,9 +70,9 @@ export type Translations = {
     loadingBody: string;
     learningTitle: string;
     learningBody: string;
-    chartAria: (usageLabel: string, rangeLabel: string, observedRangeLabel: string, min: number, max: number) => string;
+    chartAria: (usageLabel: string, rangeLabel: string, observedRangeLabel: string, min: string, max: string) => string;
     observedRange: (from: string, to: string) => string;
-    summary: (min: number, max: number, count: number) => string;
+    summary: (min: string, max: string, count: number) => string;
     rangeAria: string;
     windowAria: string;
   };
@@ -82,7 +82,7 @@ export type Translations = {
     learningBodyNoSamples: string;
     exhaustedAt: (dateTime: string) => string;
     calculating: string;
-    projectedAtReset: (percent: number) => string;
+    projectedAtReset: (percent: string) => string;
     sampleBased: (count: number) => string;
     rateAndSampleBased: (rate: string, count: number) => string;
   };
@@ -240,7 +240,7 @@ export type Translations = {
     usageResetTitle: (providerLabel: string) => string;
     usageResetBody: (windowLabel: string) => string;
     usageThresholdTitle: (providerLabel: string, windowLabel: string, threshold: number) => string;
-    usageThresholdBody: (percent: number, resetRemaining?: string) => string;
+    usageThresholdBody: (percent: string, resetRemaining?: string) => string;
     usageProjectedTitle: (providerLabel: string) => string;
     usageProjectedBody: (windowLabel: string) => string;
   };

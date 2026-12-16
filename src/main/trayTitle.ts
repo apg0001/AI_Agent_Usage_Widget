@@ -1,3 +1,4 @@
+import { formatCompactUsagePercent } from "../shared/percent.js";
 import { PROVIDERS, UsageSnapshot } from "../shared/types.js";
 
 const providerInitials = {
@@ -20,7 +21,7 @@ export function getTrayTitle(snapshot: UsageSnapshot) {
   return visibleProviders
     .map((provider) => {
       const usage = snapshot.usage.find((item) => item.provider === provider.id);
-      return `${providerInitials[provider.id]} ${usage?.percent ?? 0}%`;
+      return `${providerInitials[provider.id]} ${formatCompactUsagePercent(usage?.percent ?? 0)}%`;
     })
     .join(" ");
 }

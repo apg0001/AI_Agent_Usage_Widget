@@ -50,6 +50,7 @@ import { destroyTrayIconRenderer, renderSvgToNativeImage } from "./trayIconRende
 import { createFallbackTrayIcon } from "./trayIconFallback.js";
 import { buildUsageTrayIconPng } from "./trayIconRaster.js";
 import { getTrayTitle } from "./trayTitle.js";
+import { formatUsagePercent } from "../shared/percent.js";
 import { UsageHistoryStore } from "./usageHistoryStore.js";
 import { configurePlanCache } from "./planCacheStore.js";
 import {
@@ -440,7 +441,7 @@ function usageEventContent(event: UsageNotificationEvent, language: AppSettings[
   if (event.type === "threshold") {
     return {
       title: t.main.usageThresholdTitle(event.providerLabel, event.windowLabel, event.threshold ?? 0),
-      body: t.main.usageThresholdBody(event.percent, event.resetsAt ? formatRemaining(event.resetsAt, language) : undefined)
+      body: t.main.usageThresholdBody(formatUsagePercent(event.percent), event.resetsAt ? formatRemaining(event.resetsAt, language) : undefined)
     };
   }
   return { title: t.main.usageProjectedTitle(event.providerLabel), body: t.main.usageProjectedBody(event.windowLabel) };

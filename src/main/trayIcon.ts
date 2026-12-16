@@ -1,3 +1,4 @@
+import { formatCompactUsagePercent } from "../shared/percent.js";
 import { PROVIDERS, ProviderId, ProviderUsage, UsageSnapshot } from "../shared/types.js";
 
 const providerInitials: Record<ProviderId, string> = {
@@ -35,7 +36,7 @@ export function buildTraySegments(snapshot: UsageSnapshot): TraySegment[] {
     const usage = snapshot.usage.find((item) => item.provider === provider.id);
     const status = usage?.status ?? "signed-out";
     const text =
-      snapshot.settings.menuBarDisplayMode === "icons" ? providerInitials[provider.id] : `${usage?.percent ?? 0}`;
+      snapshot.settings.menuBarDisplayMode === "icons" ? providerInitials[provider.id] : formatCompactUsagePercent(usage?.percent ?? 0);
     return { text, background: STATUS_FILL_COLOR[status], textColor: STATUS_TEXT_COLOR[status] };
   });
 }

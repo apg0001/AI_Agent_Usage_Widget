@@ -55,6 +55,26 @@ function point(
 }
 
 describe("usage insights", () => {
+  it("99%대에서도 소수점 기록으로 소진 시각을 앞당겨 계산한다", () => {
+    const now = Date.parse("2026-08-09T12:00:00.000Z");
+    const current = usage(window(99.6));
+    const history = [
+      point("2026-08-09T11:00:00.000Z", 99.1),
+      point("2026-08-09T11:15:00.000Z", 99.22),
+      point("2026-08-09T11:30:00.000Z", 99.35),
+      point("2026-08-09T11:45:00.000Z", 99.48),
+      point("2026-08-09T12:00:00.000Z", 99.6)
+    ];
+
+    const pace = calculateUsagePace(current, current.windows![0], history, now);
+
+    expect(pace?.burnRatePercentPerHour).toBeCloseTo(0.5, 1);
+    // 남은 0.4%를 시간당 0.5%로 쓰면 약 48분 뒤
+    const minutesLeft = (Date.parse(pace!.estimatedExhaustedAt!) - now) / 60_000;
+    expect(minutesLeft).toBeGreaterThan(40);
+    expect(minutesLeft).toBeLessThan(56);
+  });
+
   it("최소 두 샘플과 5분 구간 전에는 insufficient를 반환한다", () => {
     const current = usage();
     const single = calculateUsagePace(current, current.windows![0], [point("2026-08-09T11:59:00.000Z", 59)], Date.parse("2026-08-09T12:00:00.000Z"));

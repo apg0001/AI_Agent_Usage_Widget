@@ -48,7 +48,7 @@ const ANTIGRAVITY_SUMMARY = {
           displayName: "Weekly Limit Remaining",
           window: "weekly",
           resetTime: "2026-08-15T08:00:00Z",
-          remainingFraction: 0.25
+          remainingFraction: 0.2492
         }
       ]
     },
@@ -225,13 +225,13 @@ describe("제공자 플랜 표시", () => {
     expect(antigravity.source).toBe("api");
     expect(antigravity.planLabel).toBe("Plus");
     expect(readCachedPlanLabel("antigravity")).toBe("Plus");
-    // 대표 수치는 가장 많이 쓴 구간(Gemini 주간 75%)
-    expect(antigravity.percent).toBe(75);
+    // 대표 수치는 가장 많이 쓴 구간(Gemini 주간). 남은 비율의 소수점을 버리지 않는다.
+    expect(antigravity.percent).toBe(75.08);
     expect(antigravity.status).toBe("warning");
     expect(antigravity.resetsAt).toBe("2026-08-15T08:00:00Z");
     // 그룹마다 대표 구간 하나가 먼저 오고, 같은 그룹의 나머지 구간이 뒤에 붙는다
     expect(antigravity.windows?.map((window) => [window.label, window.percent])).toEqual([
-      ["Gemini 주간", 75],
+      ["Gemini 주간", 75.08],
       ["Claude·GPT 5시간", 40],
       ["Claude·GPT 주간", 10]
     ]);

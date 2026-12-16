@@ -226,8 +226,9 @@ export function formatPlanLabel(raw: unknown): string | undefined {
   return label.length <= 24 ? label : undefined;
 }
 
+// 소수점 둘째 자리까지 남긴다. 정수로 반올림하면 소진 예상이 1% 계단에 막힌다(shared/percent.ts).
 function clampPercent(value: number) {
-  return Math.min(100, Math.max(0, Math.round(value)));
+  return Math.min(100, Math.max(0, Math.round(value * 100) / 100));
 }
 
 function unixSecondsToIso(value?: number) {
@@ -1011,7 +1012,7 @@ async function fetchClaudeUsage(accessToken: string, language: Language): Promis
   }
 
   const t = getTranslations(language);
-  const percent = Math.round(window.utilization);
+  const percent = clampPercent(window.utilization);
   const fableLimit = findClaudeFableLimit(data);
   return withReset({
     used: percent,
