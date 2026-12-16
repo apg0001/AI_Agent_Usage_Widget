@@ -353,7 +353,8 @@ function WindowMeter({ usage, window, compact = false }: { usage: ProviderUsage;
   const percent = available ? Math.min(100, Math.max(0, window.percent)) : 0;
   const percentText = formatUsagePercent(percent);
   const description = window.message ?? (window.resetRemaining ? t.format.resetUntil(window.resetRemaining) : t.format.noResetTime);
-  const elapsedPercent = compact ? undefined : getWindowElapsedPercent(window);
+  // 메인 카드(compact)에도 기간 경과 눈금은 그리고, 설명 문구는 상세 화면에서만 붙인다.
+  const elapsedPercent = getWindowElapsedPercent(window);
   const roundedElapsedPercent = elapsedPercent === undefined ? undefined : Math.round(elapsedPercent);
   const markerPosition = elapsedPercent === undefined ? undefined : Math.min(99.5, Math.max(0.5, elapsedPercent));
 
@@ -381,7 +382,7 @@ function WindowMeter({ usage, window, compact = false }: { usage: ProviderUsage;
       </div>
       <div className="meter-meta">
         <small title={description}>{description}</small>
-        {roundedElapsedPercent === undefined ? null : (
+        {compact || roundedElapsedPercent === undefined ? null : (
           <small className="period-legend">
             <span aria-hidden="true" />
             {t.provider.periodElapsed(roundedElapsedPercent)}
