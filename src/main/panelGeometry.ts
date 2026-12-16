@@ -19,3 +19,46 @@ export function clampPanelHeight(height: number, workArea: { height: number }): 
   const floor = Math.min(MIN_PANEL_HEIGHT, available);
   return Math.max(floor, Math.min(Math.round(height), available));
 }
+
+type Rect = { x: number; y: number; width: number; height: number };
+
+// 트레이와 패널 사이, 그리고 작업 영역 가장자리와 패널 사이 간격.
+const PANEL_GAP = 8;
+
+/**
+ * 패널을 놓을 좌상단 좌표를 구한다.
+ *
+ * 트레이 위치를 알면 트레이 바로 아래(또는 작업 영역 안으로 밀려 들어간 자리)에 둔다.
+ * 리눅스 AppIndicator처럼 트레이 위치를 알려 주지 않는 환경에서는 화면 가운데가 아니라
+ * 트레이가 모여 있는 오른쪽 구석에 둔다. 작업 영역이 화면 아래쪽에서 잘려 있으면(하단
+ * 패널·작업 표시줄) 오른쪽 아래, 그 밖에는 오른쪽 위(GNOME 상단 바)를 고른다.
+ */
+export function computePanelPosition(input: {
+  workArea: Rect;
+  displayBounds: Rect;
+  windowSize: { width: number; height: number };
+  trayBounds: Rect | null;
+}): { x: number; y: number } {
+  const { workArea, displayBounds, windowSize, trayBounds } = input;
+  const minX = workArea.x + PANEL_GAP;
+  const maxX = workArea.x + workArea.width - windowSize.width - PANEL_GAP;
+  const minY = workArea.y + PANEL_GAP;
+  const maxY = workArea.y + workArea.height - windowSize.height - PANEL_GAP;
+
+  let targetX: number;
+  let targetY: number;
+  if (trayBounds) {
+    targetX = Math.round(trayBounds.x + trayBounds.width / 2 - windowSize.width / 2);
+    targetY = Math.round(trayBounds.y + trayBounds.height + PANEL_GAP);
+  } else {
+    const bottomInset = displayBounds.y + displayBounds.height - (workArea.y + workArea.height);
+    const topInset = workArea.y - displayBounds.y;
+    targetX = maxX;
+    targetY = bottomInset > topInset ? maxY : minY;
+  }
+
+  return {
+    x: Math.min(Math.max(targetX, minX), maxX),
+    y: Math.min(Math.max(targetY, minY), maxY)
+  };
+}

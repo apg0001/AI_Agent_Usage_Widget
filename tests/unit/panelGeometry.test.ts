@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampPanelHeight,
+  computePanelPosition,
   MAX_PANEL_HEIGHT,
   MIN_PANEL_HEIGHT
 } from "../../src/main/panelGeometry";
@@ -39,5 +40,28 @@ describe("패널 높이 계산", () => {
   it("소수점 측정값은 반올림한다", () => {
     expect(clampPanelHeight(248.4, roomyScreen)).toBe(248);
     expect(clampPanelHeight(248.6, roomyScreen)).toBe(249);
+  });
+});
+
+describe("패널 위치", () => {
+  const windowSize = { width: 420, height: 500 };
+  const display = { x: 0, y: 0, width: 1920, height: 1080 };
+
+  it("트레이 위치를 알면 트레이 아래 가운데에 둔다", () => {
+    const workArea = { x: 0, y: 25, width: 1920, height: 1055 };
+    expect(computePanelPosition({ workArea, displayBounds: display, windowSize, trayBounds: { x: 1000, y: 0, width: 24, height: 24 } }))
+      .toEqual({ x: 802, y: 33 });
+  });
+
+  it("트레이 위치를 모르면 상단 바 오른쪽 위에 둔다", () => {
+    const workArea = { x: 0, y: 32, width: 1920, height: 1048 };
+    expect(computePanelPosition({ workArea, displayBounds: display, windowSize, trayBounds: null }))
+      .toEqual({ x: 1492, y: 40 });
+  });
+
+  it("작업 표시줄이 아래에 있으면 오른쪽 아래에 둔다", () => {
+    const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
+    expect(computePanelPosition({ workArea, displayBounds: display, windowSize, trayBounds: null }))
+      .toEqual({ x: 1492, y: 524 });
   });
 });

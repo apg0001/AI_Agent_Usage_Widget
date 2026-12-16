@@ -51,10 +51,12 @@ import { createFallbackTrayIcon } from "./trayIconFallback.js";
 import { buildUsageTrayIconPng } from "./trayIconRaster.js";
 import { getTrayTitle } from "./trayTitle.js";
 import { formatUsagePercent } from "../shared/percent.js";
+import { planX11Relaunch } from "./linuxDisplayServer.js";
 import { UsageHistoryStore } from "./usageHistoryStore.js";
 import { configurePlanCache } from "./planCacheStore.js";
 import {
   clampPanelHeight,
+  computePanelPosition,
   MAX_PANEL_HEIGHT,
   PANEL_WIDTH
 } from "./panelGeometry.js";
@@ -74,7 +76,20 @@ import {
 
 const isDev = !app.isPackaged;
 const showOnLaunch = process.env.AI_USAGE_WIDGET_SHOW_ON_LAUNCH === "1";
-const hasSingleInstanceLock = app.requestSingleInstanceLock();
+const x11Relaunch = planX11Relaunch({
+  platform: process.platform,
+  isPackaged: app.isPackaged,
+  env: process.env,
+  argv: process.argv,
+  execPath: process.execPath
+});
+if (x11Relaunch) {
+  // 표시 서버는 메인 스크립트가 돌기 전에 정해지므로 스위치를 붙여 다시 띄우는 수밖에 없다.
+  // 단일 인스턴스 잠금을 잡기 전에 나가야 새 프로세스가 잠금을 가져간다.
+  app.relaunch(x11Relaunch);
+  app.exit(0);
+}
+const hasSingleInstanceLock = !x11Relaunch && app.requestSingleInstanceLock();
 
 if (!hasSingleInstanceLock) {
   app.quit();
@@ -365,14 +380,12 @@ function positionWindow() {
   const workArea = panelDisplay().workArea;
   const preferredHeight = clampPanelHeight(requestedPanelHeight ?? MAX_PANEL_HEIGHT, workArea);
   resizePanel(window, preferredHeight);
-  const windowBounds = window.getBounds();
-  const trayBounds = usableTrayBounds();
-  const targetX = trayBounds
-    ? Math.round(trayBounds.x + trayBounds.width / 2 - windowBounds.width / 2)
-    : Math.round(workArea.x + workArea.width / 2 - windowBounds.width / 2);
-  const targetY = trayBounds ? Math.round(trayBounds.y + trayBounds.height + 8) : Math.round(workArea.y + 24);
-  const x = Math.min(Math.max(targetX, workArea.x + 8), workArea.x + workArea.width - windowBounds.width - 8);
-  const y = Math.min(Math.max(targetY, workArea.y + 8), workArea.y + workArea.height - windowBounds.height - 8);
+  const { x, y } = computePanelPosition({
+    workArea,
+    displayBounds: panelDisplay().bounds,
+    windowSize: window.getBounds(),
+    trayBounds: usableTrayBounds()
+  });
   window.setPosition(x, y, false);
 }
 
