@@ -30,8 +30,9 @@ const PANEL_GAP = 8;
  *
  * 트레이 위치를 알면 트레이 바로 아래(또는 작업 영역 안으로 밀려 들어간 자리)에 둔다.
  * 리눅스 AppIndicator처럼 트레이 위치를 알려 주지 않는 환경에서는 화면 가운데가 아니라
- * 트레이가 모여 있는 오른쪽 구석에 둔다. 작업 영역이 화면 아래쪽에서 잘려 있으면(하단
- * 패널·작업 표시줄) 오른쪽 아래, 그 밖에는 오른쪽 위(GNOME 상단 바)를 고른다.
+ * 트레이가 모여 있는 오른쪽 구석에 둔다. 위쪽에 패널이 있으면(GNOME 상단 바) 오른쪽 위에
+ * 둔다. 아래쪽 독이 상단 바보다 두꺼워도 트레이는 상단 바에 있으므로 두께로 고르지 않는다.
+ * 위쪽 패널이 없고 아래쪽만 잘려 있을 때(KDE 기본 패널, 작업 표시줄)만 오른쪽 아래에 둔다.
  */
 export function computePanelPosition(input: {
   workArea: Rect;
@@ -54,7 +55,7 @@ export function computePanelPosition(input: {
     const bottomInset = displayBounds.y + displayBounds.height - (workArea.y + workArea.height);
     const topInset = workArea.y - displayBounds.y;
     targetX = maxX;
-    targetY = bottomInset > topInset ? maxY : minY;
+    targetY = topInset <= 0 && bottomInset > 0 ? maxY : minY;
   }
 
   return {

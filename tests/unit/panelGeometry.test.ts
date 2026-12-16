@@ -59,7 +59,13 @@ describe("패널 위치", () => {
       .toEqual({ x: 1492, y: 40 });
   });
 
-  it("작업 표시줄이 아래에 있으면 오른쪽 아래에 둔다", () => {
+  it("아래쪽 독이 상단 바보다 두꺼워도 상단 바 쪽에 둔다", () => {
+    const workArea = { x: 0, y: 32, width: 1920, height: 976 };
+    expect(computePanelPosition({ workArea, displayBounds: display, windowSize, trayBounds: null }))
+      .toEqual({ x: 1492, y: 40 });
+  });
+
+  it("위쪽 패널 없이 아래만 잘려 있으면 오른쪽 아래에 둔다", () => {
     const workArea = { x: 0, y: 0, width: 1920, height: 1032 };
     expect(computePanelPosition({ workArea, displayBounds: display, windowSize, trayBounds: null }))
       .toEqual({ x: 1492, y: 524 });
