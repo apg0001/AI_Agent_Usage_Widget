@@ -26,6 +26,11 @@ let latestStatus: UpdateStatus = { state: "idle" };
 let initialized = false;
 let lastErrorKey = "";
 let lastErrorAt = 0;
+// 큰 설치 파일을 받다가 연결이 한 번 끊기면(CDN 연결 재설정, 와이파이 전환 등) 바로 오류로
+// 끝내지 않고 조금씩 간격을 늘려 다시 받는다. 이 횟수를 다 쓰고도 실패할 때만 오류를 보여 준다.
+const NETWORK_RETRY_DELAYS_MS = [5_000, 20_000, 60_000];
+let networkRetryCount = 0;
+let networkRetryTimer: ReturnType<typeof setTimeout> | null = null;
 // 승인 후 앱 밖의 도우미가 설치할 업데이트(macOS zip, Linux deb/rpm/pacman).
 let pendingSelfInstall: { file: string; version: string } | null = null;
 // 도우미 설치가 실패한 버전은 같은 버전에서 다시 자동 설치를 권하지 않고 수동 안내로 돌린다.
@@ -89,6 +94,9 @@ function emit(status: UpdateStatus) {
 
 function emitError(error: unknown) {
   const normalized = normalizeUpdateError(error);
+  if (normalized.errorCode === "network" && scheduleNetworkRetry()) {
+    return;
+  }
   const key = `${normalized.errorCode}:${normalized.diagnosticCode}:${normalized.causeCode ?? ""}`;
   const now = Date.now();
   if (key === lastErrorKey && now - lastErrorAt < 1_000) {
@@ -97,6 +105,31 @@ function emitError(error: unknown) {
   lastErrorKey = key;
   lastErrorAt = now;
   emit({ state: "error", ...normalized });
+}
+
+function scheduleNetworkRetry(): boolean {
+  if (networkRetryTimer) {
+    // 같은 실패가 error 이벤트와 checkForUpdates의 reject로 두 번 들어온다.
+    return true;
+  }
+  const delay = NETWORK_RETRY_DELAYS_MS[networkRetryCount];
+  if (delay === undefined) {
+    return false;
+  }
+  networkRetryCount += 1;
+  networkRetryTimer = setTimeout(() => {
+    networkRetryTimer = null;
+    void runUpdateCheck();
+  }, delay);
+  return true;
+}
+
+function resetNetworkRetries() {
+  networkRetryCount = 0;
+  if (networkRetryTimer) {
+    clearTimeout(networkRetryTimer);
+    networkRetryTimer = null;
+  }
 }
 
 export function getLatestUpdateStatus(): UpdateStatus {
@@ -120,7 +153,10 @@ export function initAutoUpdate() {
 
   autoUpdater.on("checking-for-update", () => emit({ state: "checking" }));
   autoUpdater.on("update-available", (info) => emit({ state: "available", version: info.version }));
-  autoUpdater.on("update-not-available", (info) => emit({ state: "not-available", version: info.version }));
+  autoUpdater.on("update-not-available", (info) => {
+    resetNetworkRetries();
+    emit({ state: "not-available", version: info.version });
+  });
   autoUpdater.on("download-progress", (progress) => emit({ state: "downloading", progressPercent: Math.round(progress.percent) }));
   const previousSelfInstall = takeSelfInstallResult(selfInstallResultFile());
   if (previousSelfInstall?.status === "failed") {
@@ -128,6 +164,7 @@ export function initAutoUpdate() {
   }
 
   autoUpdater.on("update-downloaded", (info) => {
+    resetNetworkRetries();
     if (isManualInstall && canSelfInstall(info.downloadedFile, info.version)) {
       pendingSelfInstall = { file: info.downloadedFile, version: info.version };
       emit({ state: "downloaded", version: info.version, selfInstall: true });
@@ -190,6 +227,12 @@ export async function checkForUpdates(): Promise<void> {
     return;
   }
 
+  // 사용자가 직접 확인을 누르면 재시도 횟수를 새로 센다.
+  resetNetworkRetries();
+  await runUpdateCheck();
+}
+
+async function runUpdateCheck(): Promise<void> {
   try {
     await autoUpdater.checkForUpdates();
   } catch (error) {

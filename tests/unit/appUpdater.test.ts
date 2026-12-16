@@ -335,22 +335,34 @@ describe("앱 업데이트 오류 경계", () => {
     expect(JSON.stringify(updater.getLatestUpdateStatus())).not.toContain("private/path");
   });
 
-  it("checkForUpdates rejection도 같은 정제된 상태만 저장한다", async () => {
-    updaterMock.checkForUpdates.mockRejectedValueOnce(
-      Object.assign(new Error("Bearer SENTINEL"), { code: "ENOTFOUND" })
-    );
-    const updater = await import("../../src/main/appUpdater");
-    const listener = vi.fn();
-    updater.onUpdateStatusChange(listener);
+  it("네트워크 실패는 몇 번 다시 시도한 뒤에야 정제된 오류로 남긴다", async () => {
+    vi.useFakeTimers();
+    try {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        updaterMock.checkForUpdates.mockRejectedValueOnce(
+          Object.assign(new Error("Bearer SENTINEL"), { code: "ENOTFOUND" })
+        );
+      }
+      const updater = await import("../../src/main/appUpdater");
+      const listener = vi.fn();
+      updater.onUpdateStatusChange(listener);
 
-    await updater.checkForUpdates();
+      await updater.checkForUpdates();
+      expect(listener).not.toHaveBeenCalled();
 
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(updater.getLatestUpdateStatus()).toEqual({
-      state: "error",
-      errorCode: "network",
-      diagnosticCode: "UPDATE_NETWORK"
-    });
+      await vi.advanceTimersByTimeAsync(5_000 + 20_000 + 60_000);
+
+      expect(updaterMock.checkForUpdates).toHaveBeenCalledTimes(4);
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(updater.getLatestUpdateStatus()).toEqual({
+        state: "error",
+        errorCode: "network",
+        diagnosticCode: "UPDATE_NETWORK",
+        causeCode: "ENOTFOUND"
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("동일 실패의 error 이벤트와 promise rejection을 연속으로 중복 표시하지 않는다", async () => {

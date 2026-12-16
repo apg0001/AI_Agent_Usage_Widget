@@ -38,6 +38,9 @@ function classificationText(error: unknown, depth = 0): string {
 // code is safe to show and copy even though the raw error stays private.
 const SAFE_ERROR_CODE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const SAFE_ERROR_NAME = /^[A-Z][A-Za-z]{0,39}Error$/;
+// Chromium net errors (Electron net module) carry no code, only a message such as
+// "net::ERR_CONNECTION_RESET"; the identifier itself is a constant and safe to show.
+const CHROMIUM_NET_ERROR = /net::(ERR_[A-Z0-9_]{1,60})/;
 
 function safeCauseCode(error: unknown, depth = 0): string | undefined {
   if (depth > 2 || error == null || typeof error !== "object") {
@@ -49,6 +52,12 @@ function safeCauseCode(error: unknown, depth = 0): string | undefined {
   }
   if (typeof candidate.statusCode === "number" && Number.isInteger(candidate.statusCode) && candidate.statusCode >= 100 && candidate.statusCode <= 599) {
     return `HTTP_${candidate.statusCode}`;
+  }
+  if (typeof candidate.message === "string") {
+    const netError = CHROMIUM_NET_ERROR.exec(candidate.message);
+    if (netError) {
+      return netError[1];
+    }
   }
   const fromCause = safeCauseCode(candidate.cause, depth + 1);
   if (fromCause) {
@@ -81,9 +90,11 @@ export function normalizeUpdateError(error: unknown): NormalizedUpdateError {
   }
 
   if (/(?:ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|net::ERR_|ERR_(?:NETWORK|INTERNET)|network|offline|socket hang up)/i.test(text)) {
+    const causeCode = safeCauseCode(error);
     return {
       errorCode: "network",
-      diagnosticCode: "UPDATE_NETWORK"
+      diagnosticCode: "UPDATE_NETWORK",
+      ...(causeCode ? { causeCode } : {})
     };
   }
 

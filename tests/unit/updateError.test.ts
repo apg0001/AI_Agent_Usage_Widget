@@ -80,4 +80,12 @@ describe("업데이트 오류 정규화", () => {
     expect(normalizeUpdateError(accessError).errorCode).toBe("access-denied");
     expect(normalizeUpdateError(networkError).errorCode).toBe("network");
   });
+
+  it("네트워크 오류에도 Chromium 오류 이름을 진단 코드로 붙인다", () => {
+    expect(normalizeUpdateError(new Error("net::ERR_CONNECTION_RESET while downloading https://example.com/a?token=x"))).toEqual({
+      errorCode: "network",
+      diagnosticCode: "UPDATE_NETWORK",
+      causeCode: "ERR_CONNECTION_RESET"
+    });
+  });
 });
