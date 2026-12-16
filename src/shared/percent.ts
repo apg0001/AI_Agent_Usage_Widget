@@ -8,18 +8,18 @@
  */
 
 /**
- * 소수점 둘째 자리까지(72.35%). 패널처럼 자리가 넉넉한 곳에 쓴다. 값마다 자릿수가 달라
- * 글자 폭이 흔들리지 않도록 정수여도 72.00처럼 두 자리를 채운다(100만 그대로).
+ * 정수면 그대로(72%), 소수가 있으면 둘째 자리까지(72.35%). 패널처럼 자리가 넉넉한 곳에 쓴다.
+ * Claude·Codex는 서버가 정수만 주므로 72.00처럼 없는 정밀도를 붙이지 않는다.
  */
 export function formatUsagePercent(value: number): string {
   if (!Number.isFinite(value) || value <= 0) {
-    return "0.00";
+    return "0";
   }
   if (value >= 100) {
     return "100";
   }
   const hundredths = Math.min(9_999, Math.round(value * 100));
-  return (hundredths / 100).toFixed(2);
+  return hundredths % 100 === 0 ? String(hundredths / 100) : (hundredths / 100).toFixed(2);
 }
 
 /** 정수만. 트레이 아이콘과 메뉴바처럼 자리가 좁은 곳에 쓴다. */
